@@ -51,6 +51,8 @@ public class MainActivity extends Activity {
         GeckoView view;
         String title = "New tab";
         String uri = HOME;
+        boolean canGoBack = false;
+        boolean canGoForward = false;
     }
 
     private int dp(float value) {
@@ -265,6 +267,12 @@ public class MainActivity extends Activity {
                 if (!TextUtils.isEmpty(tab.uri) && (tab.uri.startsWith("http://") || tab.uri.startsWith("https://")))
                     addHistory(tab.uri);
             }
+            @Override public void onCanGoBack(GeckoSession session, boolean canGoBack) {
+                tab.canGoBack = canGoBack;
+            }
+            @Override public void onCanGoForward(GeckoSession session, boolean canGoForward) {
+                tab.canGoForward = canGoForward;
+            }
         });
         tab.session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
             @Override public void onPageStart(GeckoSession session, String uri) {
@@ -400,12 +408,12 @@ public class MainActivity extends Activity {
     }
 
     private void goBack() {
-        if (current() != null && current().session.canGoBack()) current().session.goBack();
+        if (current() != null && current().canGoBack) current().session.goBack();
         else Toast.makeText(this, "No previous page", Toast.LENGTH_SHORT).show();
     }
 
     private void goForward() {
-        if (current() != null && current().session.canGoForward()) current().session.goForward();
+        if (current() != null && current().canGoForward) current().session.goForward();
     }
 
     private void showMenu() {
