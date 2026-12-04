@@ -655,13 +655,123 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        String message = "Engine: Mozilla GeckoView\nArchitecture: ARMv7 (armeabi-v7a)\n"
-                + "Search provider: DuckDuckGo\nOpen tabs: " + tabs.size() + " / " + MAX_TABS
-                + "\nTheme: " + (themeMode == THEME_SYSTEM ? "System" : themeMode == THEME_LIGHT ? "Light" : "Dark")
-                + "\n\nAUREXIS does not use Chromium or Google Play Services.";
-        new AlertDialog.Builder(this).setTitle("Browser settings").setMessage(message)
-                .setPositiveButton("Appearance", (d, w) -> chooseTheme())
-                .setNegativeButton("Close", null).show();
+        Dialog dialog = new Dialog(this);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(18), dp(16), dp(18), dp(16));
+        page.setBackground(shape(bg, 24, outline));
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = label("‹", 27, textColor);
+        back.setOnClickListener(v -> dialog.dismiss());
+        heading.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        TextView title = label("Settings", 19, textColor);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        heading.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1));
+        page.addView(heading);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        addSettingsSection(body, "GENERAL");
+        addSettingsRow(body, "Search engine", prefs().getString("search_engine", "DuckDuckGo"), "Choose provider", this::chooseSearchEngine);
+        addSettingsRow(body, "Homepage", prefs().getString("homepage", HOME), "Set Home page", this::editHomepage);
+        addSettingsRow(body, "Default browser", "Android settings", "Choose AUREXIS for web links",
+                () -> openAndroidSettings(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
+        addSettingsRow(body, "Language", java.util.Locale.getDefault().getDisplayLanguage(), "Uses Android language",
+                () -> openAndroidSettings(android.provider.Settings.ACTION_LOCALE_SETTINGS));
+        addSettingsSection(body, "PRIVACY & SECURITY");
+        addSettingsRow(body, "Tracking protection", "GeckoView defaults", "Custom controls not exposed yet",
+                () -> showInfo("Tracking protection", "GeckoView applies its configured protection defaults. Custom controls are not exposed yet."));
+        addSettingsRow(body, "Cookies", "Managed by GeckoView", "Per-site controls not exposed yet",
+                () -> showInfo("Cookies", "Per-site cookie controls are not available in this build."));
+        addSettingsRow(body, "Site settings", "Android app permissions", "Review browser permissions",
+                () -> openAndroidSettings(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
+        addSettingsSection(body, "APPEARANCE");
+        addSettingsRow(body, "Theme", themeMode == THEME_SYSTEM ? "System" : themeMode == THEME_LIGHT ? "Light" : "Dark",
+                "Light, dark or system", this::chooseTheme);
+        addSettingsSection(body, "ABOUT");
+        addSettingsRow(body, "Browser engine", "Mozilla GeckoView", "ARMv7 · Version 2.1.0",
+                () -> showInfo("About AUREXIS", "AUREXIS Browser 2\\nMozilla GeckoView\\nARMv7 (armeabi-v7a)"));
+        scroll.addView(body);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        dialog.setContentView(page);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(-1, (int)(getResources().getDisplayMetrics().heightPixels * 0.88));
+            dialog.getWindow().setGravity(Gravity.BOTTOM);
+        }
+    }
+
+    private void addSettingsSection(LinearLayout parent, String name) {
+        TextView heading = label(name, 11, accent);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        heading.setPadding(dp(4), dp(17), dp(4), dp(7));
+        parent.addView(heading);
+    }
+
+    private void addSettingsRow(LinearLayout parent, String name, String value, String detail, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(shape(surface, 13, outline));
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = label(name, 14, textColor);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        TextView sub = label(value + " · " + detail, 10, muted);
+        sub.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        copy.addView(heading);
+        copy.addView(sub);
+        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(label("›", 22, muted), new LinearLayout.LayoutParams(dp(24), -1));
+        row.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(0, 0, 0, dp(6));
+        parent.addView(row, p);
+    }
+
+    private void chooseSearchEngine() {
+        String[] engines = {"DuckDuckGo", "Google", "Bing"};
+        String currentEngine = prefs().getString("search_engine", "DuckDuckGo");
+        int selected = java.util.Arrays.asList(engines).indexOf(currentEngine);
+        new AlertDialog.Builder(this).setTitle("Search engine")
+                .setSingleChoiceItems(engines, Math.max(0, selected), (d, which) -> {
+                    prefs().edit().putString("search_engine", engines[which]).apply();
+                    d.dismiss();
+                    showSettings();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void editHomepage() {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setText(prefs().getString("homepage", HOME));
+        field.setHint("https://example.com");
+        new AlertDialog.Builder(this).setTitle("Homepage").setView(field)
+                .setPositiveButton("Save", (d, w) -> {
+                    String value = field.getText().toString().trim();
+                    if (!value.isEmpty()) prefs().edit().putString("homepage", normalizeInput(value)).apply();
+                    showSettings();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void openAndroidSettings(String action) {
+        try {
+            android.content.Intent intent = new android.content.Intent(action);
+            if (android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS.equals(action))
+                intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "This Android settings page is unavailable", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showInfo(String title, String message) {
+        new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("OK", null).show();
     }
 
     private void addBookmark() {
