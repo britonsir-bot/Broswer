@@ -554,6 +554,10 @@ public class MainActivity extends Activity {
         if (HOME.equals(uri)) uri = prefs().getString("homepage", HOME);
         if (current() == null) { addTab(uri); return; }
         current().uri = uri;
+        if (HOME.equals(uri)) {
+            showActiveTab();
+            return;
+        }
         address.setText(uri);
         current().session.loadUri(uri);
         saveTabs();
