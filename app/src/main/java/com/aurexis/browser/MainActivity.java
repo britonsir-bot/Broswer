@@ -2,6 +2,7 @@ package com.aurexis.browser;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
@@ -557,14 +558,82 @@ public class MainActivity extends Activity {
     }
 
     private void showTabOverview() {
-        if (tabs.isEmpty()) return;
-        String[] names = new String[tabs.size()];
-        for (int i = 0; i < tabs.size(); i++)
-            names[i] = (i == active ? "●  " : "") + tabs.get(i).title + "\n" + tabs.get(i).uri;
-        new AlertDialog.Builder(this).setTitle("Open tabs")
-                .setItems(names, (d, which) -> selectTab(which))
-                .setNeutralButton("New tab", (d, w) -> addTab(HOME))
-                .setNegativeButton("Close active", (d, w) -> closeTab(active)).show();
+        Dialog dialog = new Dialog(this);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(14), dp(16), dp(12));
+        page.setBackground(shape(bg, 24, outline));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label("Tabs (" + tabs.size() + ")", 18, textColor);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        heading.addView(title, new LinearLayout.LayoutParams(0, dp(44), 1));
+        TextView add = label("+", 25, accent);
+        add.setOnClickListener(v -> { dialog.dismiss(); addTab(HOME); });
+        heading.addView(add, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        page.addView(heading);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < tabs.size(); i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int j = i; j < Math.min(i + 2, tabs.size()); j++) {
+                final int index = j;
+                Tab tab = tabs.get(j);
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(11), dp(10), dp(9), dp(9));
+                card.setBackground(shape(j == active ? surface2 : surface, 16, j == active ? accent : outline));
+                LinearLayout cardHead = new LinearLayout(this);
+                cardHead.setGravity(Gravity.CENTER_VERTICAL);
+                TextView site = label(tab.isPrivate ? "Private" : "A", 12, accent);
+                site.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+                cardHead.addView(site, new LinearLayout.LayoutParams(0, dp(26), 1));
+                TextView close = label("×", 20, muted);
+                close.setOnClickListener(v -> {
+                    closeTab(index);
+                    if (tabs.isEmpty()) { dialog.dismiss(); return; }
+                    dialog.dismiss();
+                    showTabOverview();
+                });
+                cardHead.addView(close, new LinearLayout.LayoutParams(dp(28), dp(28)));
+                card.addView(cardHead);
+                TextView name = label(shorten(tab.title, 22), 13, textColor);
+                name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                name.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+                TextView url = label(shorten(tab.uri, 30), 10, muted);
+                url.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+                card.addView(name);
+                card.addView(url);
+                card.setOnClickListener(v -> { dialog.dismiss(); selectTab(index); });
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(106), 1);
+                if (j == i) cp.setMargins(0, 0, dp(6), dp(8));
+                else cp.setMargins(dp(6), 0, 0, dp(8));
+                row.addView(card, cp);
+            }
+            if (row.getChildCount() == 1) {
+                View spacer = new View(this);
+                row.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
+            }
+            grid.addView(row);
+        }
+        scroll.addView(grid);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView privateAction = label("＋  New private tab", 14, accent);
+        privateAction.setBackground(shape(surface2, 15, outline));
+        privateAction.setOnClickListener(v -> { dialog.dismiss(); addPrivateTab(); });
+        page.addView(privateAction, new LinearLayout.LayoutParams(-1, dp(48)));
+        dialog.setContentView(page);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(-1, (int)(getResources().getDisplayMetrics().heightPixels * 0.78));
+            dialog.getWindow().setGravity(Gravity.BOTTOM);
+        }
     }
 
     private void chooseTheme() {
@@ -684,8 +753,15 @@ public class MainActivity extends Activity {
 
     private void saveTabs() {
         JSONArray array = new JSONArray();
-        for (Tab tab : tabs) array.put(tab.uri);
-        prefs().edit().putString(KEY_TABS, array.toString()).putInt(KEY_ACTIVE, active).apply();
+        int savedActive = 0;
+        for (int i = 0; i < tabs.size(); i++) {
+            Tab tab = tabs.get(i);
+            if (!tab.isPrivate) {
+                if (i < active) savedActive++;
+                array.put(tab.uri);
+            }
+        }
+        prefs().edit().putString(KEY_TABS, array.toString()).putInt(KEY_ACTIVE, savedActive).apply();
     }
 
     private void showExtensionsInfo() {
