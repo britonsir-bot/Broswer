@@ -295,6 +295,7 @@ public class MainActivity extends Activity {
     private void addPrivateTab() { addTab(HOME, true); }
 
     private void addTab(String uri, boolean privateMode) {
+        if (HOME.equals(uri)) uri = prefs().getString("homepage", HOME);
         if (tabs.size() >= MAX_TABS) {
             Toast.makeText(this, "Close a tab before opening another (8-tab limit)", Toast.LENGTH_SHORT).show();
             return;
@@ -396,13 +397,19 @@ public class MainActivity extends Activity {
     private String normalizeInput(String input) {
         if (input.matches("(?i)^https?://.*")) return input;
         if (input.contains(" ") || (!input.contains(".") && !input.equalsIgnoreCase("localhost"))) {
-            try { return "https://duckduckgo.com/?q=" + URLEncoder.encode(input, "UTF-8"); }
-            catch (Exception ignored) { return HOME; }
+            try {
+                String engine = prefs().getString("search_engine", "DuckDuckGo");
+                String base = "Google".equals(engine) ? "https://www.google.com/search?q="
+                        : "Bing".equals(engine) ? "https://www.bing.com/search?q="
+                        : "https://duckduckgo.com/?q=";
+                return base + URLEncoder.encode(input, "UTF-8");
+            } catch (Exception ignored) { return HOME; }
         }
         return "https://" + input;
     }
 
     private void navigateTo(String uri) {
+        if (HOME.equals(uri)) uri = prefs().getString("homepage", HOME);
         if (current() == null) { addTab(uri); return; }
         current().uri = uri;
         address.setText(uri);
