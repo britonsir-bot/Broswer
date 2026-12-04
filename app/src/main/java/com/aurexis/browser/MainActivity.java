@@ -434,18 +434,93 @@ public class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        String[] options = {"New tab", "Bookmark this page", "Bookmarks", "History", "Extensions", "Appearance", "Browser settings"};
-        new AlertDialog.Builder(this).setItems(options, (dialog, which) -> {
-            switch (which) {
-                case 0: addTab(HOME); break;
-                case 1: addBookmark(); break;
-                case 2: showBookmarks(); break;
-                case 3: showHistory(); break;
-                case 4: showExtensionsInfo(); break;
-                case 5: chooseTheme(); break;
-                case 6: showSettings(); break;
-            }
-        }).show();
+        Dialog dialog = new Dialog(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(14));
+        panel.setBackground(shape(surface, 26, outline));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView mark = label("A", 17, 0xFFFFFFFF);
+        mark.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        mark.setBackground(shape(accent, 11, 0));
+        heading.addView(mark, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(dp(12), 0, 0, 0);
+        TextView title = label("AUREXIS", 14, textColor);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        TextView subtitle = label("Browser menu", 11, muted);
+        subtitle.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        names.addView(title);
+        names.addView(subtitle);
+        heading.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView close = label("×", 25, muted);
+        close.setOnClickListener(v -> dialog.dismiss());
+        heading.addView(close, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        panel.addView(heading);
+
+        addMenuDivider(panel);
+        addMenuRow(dialog, panel, "＋", "New tab", "Open a fresh page", () -> addTab(HOME));
+        addMenuRow(dialog, panel, "☆", "Bookmark this page", "Save the current page", this::addBookmark);
+        addMenuDivider(panel);
+        addMenuRow(dialog, panel, "▤", "Bookmarks", "Your saved pages", this::showBookmarks);
+        addMenuRow(dialog, panel, "◷", "History", "Recently visited pages", this::showHistory);
+        addMenuRow(dialog, panel, "⌘", "Extensions", "Web extension support", this::showExtensionsInfo);
+        addMenuDivider(panel);
+        addMenuRow(dialog, panel, "◐", "Appearance", "Light, dark or system theme", this::chooseTheme);
+        addMenuRow(dialog, panel, "⚙", "Browser settings", "Engine and browser details", this::showSettings);
+
+        dialog.setContentView(panel);
+        dialog.show();
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams lp = window.getAttributes();
+            lp.width = -1;
+            lp.height = -2;
+            lp.gravity = Gravity.BOTTOM;
+            lp.dimAmount = 0.58f;
+            window.setAttributes(lp);
+            window.setLayout(-1, -2);
+        }
+    }
+
+    private void addMenuDivider(LinearLayout panel) {
+        View line = new View(this);
+        line.setBackgroundColor(outline);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(1));
+        p.setMargins(dp(2), dp(9), dp(2), dp(7));
+        panel.addView(line, p);
+    }
+
+    private void addMenuRow(Dialog dialog, LinearLayout panel, String glyph, String title,
+                            String subtitle, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(3), dp(4), dp(3));
+        TextView icon = label(glyph, 19, accent);
+        icon.setBackground(shape(surface2, 13, 0));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(12), 0, 0, 0);
+        TextView name = label(title, 14, textColor);
+        name.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        TextView detail = label(subtitle, 11, muted);
+        detail.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        copy.addView(name);
+        copy.addView(detail);
+        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        row.setBackground(shape(surface, 14, 0));
+        row.setOnClickListener(v -> {
+            dialog.dismiss();
+            action.run();
+        });
+        panel.addView(row, new LinearLayout.LayoutParams(-1, dp(54)));
     }
 
     private void showTabOverview() {
