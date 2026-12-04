@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
     private LinearLayout root, tabStrip;
     private EditText address;
     private FrameLayout content;
-    private TextView pageStatus;
+    private TextView pageStatus, tabCountView;
     private final ArrayList<Tab> tabs = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
     private int active = 0;
@@ -183,13 +183,14 @@ public class MainActivity extends Activity {
         });
         addressShell.addView(label("⌕", 19, muted), new LinearLayout.LayoutParams(dp(25), -1));
         addressShell.addView(address, new LinearLayout.LayoutParams(0, dp(42), 1));
+        addressShell.addView(action("↻", "Reload page", this::reload), new LinearLayout.LayoutParams(dp(34), dp(36)));
         addressRow.addView(addressShell, new LinearLayout.LayoutParams(0, dp(44), 1));
-        TextView tabCount = label(Integer.toString(tabs.size()), 12, textColor);
-        tabCount.setBackground(shape(surface2, 13, outline));
-        tabCount.setOnClickListener(v -> showTabOverview());
+        tabCountView = label(Integer.toString(tabs.size()), 12, textColor);
+        tabCountView.setBackground(shape(surface2, 13, outline));
+        tabCountView.setOnClickListener(v -> showTabOverview());
         LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(dp(38), dp(38));
         tabParams.setMargins(dp(7), 0, dp(5), 0);
-        addressRow.addView(tabCount, tabParams);
+        addressRow.addView(tabCountView, tabParams);
         addressRow.addView(action("⋮", "Browser menu", this::showMenu), new LinearLayout.LayoutParams(dp(34), dp(38)));
         root.addView(addressRow);
 
@@ -352,6 +353,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshTabs() {
+        if (tabCountView != null) tabCountView.setText(Integer.toString(tabs.size()));
         if (tabStrip == null) return;
         tabStrip.removeAllViews();
         for (int i = 0; i < tabs.size(); i++) {
