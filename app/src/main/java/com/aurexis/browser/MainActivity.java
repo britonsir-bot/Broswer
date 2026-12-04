@@ -146,72 +146,50 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(bg);
         setContentView(root);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(18), dp(10), dp(16), dp(8));
-        header.setBackgroundColor(bg);
-
-        TextView mark = label("A", 21, 0xFFFFFFFF);
-        mark.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        mark.setBackground(shape(accent, 12, 0));
-        header.addView(mark, new LinearLayout.LayoutParams(dp(36), dp(36)));
-
-        LinearLayout identity = new LinearLayout(this);
-        identity.setOrientation(LinearLayout.VERTICAL);
-        TextView brand = label("AUREXIS", 14, textColor);
-        brand.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        TextView product = label("BROWSER", 9, muted);
-        product.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        identity.addView(brand);
-        identity.addView(product);
-        header.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
-
-        TextView tabCount = label(Integer.toString(tabs.size()), 12, textColor);
-        tabCount.setBackground(shape(surface2, 18, outline));
-        tabCount.setOnClickListener(v -> showTabOverview());
-        header.addView(tabCount, new LinearLayout.LayoutParams(dp(34), dp(34)));
-        root.addView(header);
-
+        // Compact browser toolbar with address, tab count and menu.
         LinearLayout addressRow = new LinearLayout(this);
         addressRow.setGravity(Gravity.CENTER_VERTICAL);
-        addressRow.setPadding(dp(14), dp(5), dp(14), dp(9));
+        addressRow.setPadding(dp(10), dp(7), dp(10), dp(7));
         addressRow.setBackgroundColor(bg);
-
+        TextView mark = label("A", 15, 0xFFFFFFFF);
+        mark.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        mark.setBackground(shape(accent, 11, 0));
+        LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(32), dp(36));
+        markParams.setMargins(0, 0, dp(7), 0);
+        addressRow.addView(mark, markParams);
+        LinearLayout addressShell = new LinearLayout(this);
+        addressShell.setGravity(Gravity.CENTER_VERTICAL);
+        addressShell.setPadding(dp(11), 0, dp(7), 0);
+        addressShell.setBackground(shape(surface, 20, outline));
         address = new EditText(this);
         address.setSingleLine(true);
         address.setTextSize(14);
         address.setTextColor(textColor);
         address.setHintTextColor(muted);
-        address.setHint("Search or enter website");
-        address.setPadding(dp(16), 0, dp(12), 0);
-        address.setBackground(shape(surface, 18, outline));
-        address.setElevation(dp(1));
+        address.setHint("Search or enter address");
+        address.setPadding(dp(5), 0, dp(5), 0);
+        address.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         address.setSelectAllOnFocus(true);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         address.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_GO ||
-                (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+            if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                 submitAddress();
                 return true;
             }
             return false;
         });
-        addressRow.addView(address, new LinearLayout.LayoutParams(0, dp(48), 1));
-        View add = action("+", "New tab", () -> addTab(HOME));
-        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(44), dp(44));
-        addParams.setMargins(dp(8), 0, 0, 0);
-        addressRow.addView(add, addParams);
+        addressShell.addView(label("⌕", 19, muted), new LinearLayout.LayoutParams(dp(25), -1));
+        addressShell.addView(address, new LinearLayout.LayoutParams(0, dp(42), 1));
+        addressRow.addView(addressShell, new LinearLayout.LayoutParams(0, dp(44), 1));
+        TextView tabCount = label(Integer.toString(tabs.size()), 12, textColor);
+        tabCount.setBackground(shape(surface2, 13, outline));
+        tabCount.setOnClickListener(v -> showTabOverview());
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(dp(38), dp(38));
+        tabParams.setMargins(dp(7), 0, dp(5), 0);
+        addressRow.addView(tabCount, tabParams);
+        addressRow.addView(action("⋮", "Browser menu", this::showMenu), new LinearLayout.LayoutParams(dp(34), dp(38)));
         root.addView(addressRow);
-
-        HorizontalScrollView tabsScroll = new HorizontalScrollView(this);
-        tabsScroll.setHorizontalScrollBarEnabled(false);
-        tabStrip = new LinearLayout(this);
-        tabStrip.setOrientation(LinearLayout.HORIZONTAL);
-        tabStrip.setPadding(dp(14), 0, dp(14), dp(10));
-        tabsScroll.addView(tabStrip, new HorizontalScrollView.LayoutParams(-2, -2));
-        root.addView(tabsScroll, new LinearLayout.LayoutParams(-1, dp(46)));
 
         content = new FrameLayout(this);
         content.setBackgroundColor(surface);
@@ -232,8 +210,8 @@ public class MainActivity extends Activity {
         bottom.addView(bottomAction("‹", "Back", this::goBack));
         bottom.addView(bottomAction("›", "Forward", this::goForward));
         bottom.addView(bottomAction("⌂", "Home", () -> navigateTo(HOME)));
-        bottom.addView(bottomAction("↻", "Reload", this::reload));
-        bottom.addView(bottomAction("⋯", "Menu", this::showMenu));
+        bottom.addView(bottomAction("＋", "New tab", () -> addTab(HOME)));
+        bottom.addView(bottomAction("▢", "Tabs", this::showTabOverview));
         root.addView(bottom, bottomParams);
 
         pageStatus = label("Ready", 10, muted);
