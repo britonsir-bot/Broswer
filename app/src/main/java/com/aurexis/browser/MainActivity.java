@@ -582,7 +582,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (current() != null && current().session.canGoBack()) current().session.goBack();
+        if (current() != null && current().canGoBack) current().session.goBack();
         else super.onBackPressed();
     }
 
