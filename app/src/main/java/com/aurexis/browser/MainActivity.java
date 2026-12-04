@@ -1,95 +1,585 @@
 package com.aurexis.browser;
 
-import android.app.*;
-import android.os.*;
-import android.graphics.Color;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.content.*;
 import android.net.Uri;
-import android.view.*;
-import android.view.inputmethod.*;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
-import android.text.*;
-import org.json.*;
-import java.net.*;
-import java.io.*;
-import java.util.*;
+import android.text.TextUtils;
 import org.mozilla.geckoview.*;
+import org.json.JSONArray;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.List;
 
+/**
+ * AUREXIS Browser 2 — lightweight GeckoView browser shell.
+ * UI is deliberately built with platform widgets to avoid a heavy UI toolkit.
+ */
 public class MainActivity extends Activity {
-    private static final String HOME="https://duckduckgo.com/";
-    private static final int BG=0xFF0B1220, BAR=0xFF111B2D, PANEL=0xFF17243A, BLUE=0xFF76A9FF, TEXT=0xFFEAF1FC, MUTED=0xFF9BAEC9;
+    private static final String HOME = "https://duckduckgo.com/";
+    private static final String PREFS = "aurexis_browser";
+    private static final String KEY_THEME = "theme";
+    private static final String KEY_TABS = "tabs";
+    private static final String KEY_ACTIVE = "active";
+    private static final int MAX_TABS = 8;
+    private static final int THEME_SYSTEM = 0, THEME_LIGHT = 1, THEME_DARK = 2;
+
+    private int themeMode = THEME_SYSTEM;
+    private int bg, surface, surface2, textColor, muted, accent, outline;
     private GeckoRuntime runtime;
     private WebExtensionController extensions;
-    private LinearLayout root, toolbar, tabStrip;
+    private LinearLayout root, tabStrip;
     private EditText address;
     private FrameLayout content;
-    private TextView status;
-    private final ArrayList<Tab> tabs=new ArrayList<>();
-    private int active=0;
-    private static class Tab { GeckoSession session; GeckoView view; String title="New tab"; String uri=HOME; }
-    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
-    private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER);return t;}
-    private GradientDrawable shape(int color,int radius,int stroke){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(stroke!=0)d.setStroke(dp(1),stroke);return d;}
-    private Button button(String label,Runnable run){Button b=new Button(this);b.setText(label);b.setTextColor(TEXT);b.setTextSize(17);b.setAllCaps(false);b.setMinWidth(dp(42));b.setMinimumWidth(dp(42));b.setMinHeight(dp(42));b.setPadding(dp(8),0,dp(8),0);b.setBackground(shape(PANEL,12,0xFF304663));b.setOnClickListener(v->run.run());return b;}
-    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(BAR);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(0);
-        runtime=GeckoRuntime.create(this);extensions=runtime.getWebExtensionController();buildUI();newTab(HOME);
-        String incoming=getIntent().getDataString();if(incoming!=null)load(incoming);
+    private TextView pageStatus;
+    private final ArrayList<Tab> tabs = new ArrayList<>();
+    private final ArrayList<String> history = new ArrayList<>();
+    private int active = 0;
+
+    private static final class Tab {
+        GeckoSession session;
+        GeckoView view;
+        String title = "New tab";
+        String uri = HOME;
     }
-    private void buildUI(){
-        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);setContentView(root);
-        LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);brand.setPadding(dp(14),dp(8),dp(14),dp(5));brand.setBackgroundColor(BAR);
-        TextView logo=text("◈",24,BLUE);brand.addView(logo,new LinearLayout.LayoutParams(dp(34),dp(36)));
-        TextView name=text("AUREXIS",15,TEXT);name.setTypeface(null,Typeface.BOLD);name.setGravity(Gravity.CENTER_VERTICAL);brand.addView(name);
-        TextView sub=text("  BROWSER 2",9,MUTED);brand.addView(sub);View spacer=new View(this);brand.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
-        TextView store=text("▦  EXTENSIONS",10,BLUE);store.setPadding(dp(10),dp(9),dp(10),dp(9));store.setBackground(shape(PANEL,10,0xFF304663));store.setOnClickListener(v->showStore());brand.addView(store);root.addView(brand);
-        toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(dp(7),dp(7),dp(7),dp(7));toolbar.setBackgroundColor(BAR);
-        toolbar.addView(button("‹",()->goBack()));toolbar.addView(button("›",()->goForward()));
-        Button reload=button("↻",()->{if(current()!=null)current().session.reload();});toolbar.addView(reload);
-        address=new EditText(this);address.setSingleLine(true);address.setTextSize(13);address.setTextColor(TEXT);address.setHintTextColor(MUTED);address.setHint("Search or enter address");address.setPadding(dp(12),0,dp(12),0);address.setSelectAllOnFocus(true);address.setBackground(shape(0xFF0A1424,13,0xFF344D70));
-        LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(0,dp(44),1);ep.setMargins(dp(5),0,dp(5),0);toolbar.addView(address,ep);
-        address.setImeOptions(EditorInfo.IME_ACTION_GO);address.setOnEditorActionListener((v,a,event)->{navigate();return true;});
-        toolbar.addView(button("＋",()->newTab(HOME)));toolbar.addView(button("⋮",()->menu()));root.addView(toolbar);
-        tabStrip=new LinearLayout(this);tabStrip.setOrientation(LinearLayout.HORIZONTAL);tabStrip.setPadding(dp(5),dp(4),dp(5),dp(4));tabStrip.setBackgroundColor(0xFF0E192A);root.addView(tabStrip);
-        content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        status=text("Ready  ·  Gecko engine",10,MUTED);status.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);status.setPadding(dp(12),dp(6),dp(12),dp(6));status.setBackgroundColor(BAR);root.addView(status);
+
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + .5f);
     }
-    private Tab current(){return tabs.size()>active?tabs.get(active):null;}
-    private void newTab(String url){
-        Tab t=new Tab();t.session=new GeckoSession();t.session.open(runtime);t.view=new GeckoView(this);t.view.setSession(t.session);
-        t.session.setNavigationDelegate(new GeckoSession.NavigationDelegate(){@Override public void onLocationChange(GeckoSession s,String u,java.util.List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture){t.uri=u==null?"":u;if(tabs.indexOf(t)==active)address.setText(t.uri);}});
-        t.session.setProgressDelegate(new GeckoSession.ProgressDelegate(){@Override public void onPageStart(GeckoSession s,String u){if(tabs.indexOf(t)==active)status.setText("Loading…");}@Override public void onPageStop(GeckoSession s,boolean ok){if(tabs.indexOf(t)==active)status.setText(ok?"Ready  ·  Gecko engine":"Page load finished with errors");}});
-        t.session.setContentDelegate(new GeckoSession.ContentDelegate(){@Override public void onTitleChange(GeckoSession s,String title){t.title=title==null?"Tab":title;refreshTabs();}});
-        if(current()!=null)current().session.setActive(false);tabs.add(t);active=tabs.size()-1;t.session.setActive(true);content.removeAllViews();content.addView(t.view);refreshTabs();t.session.loadUri(url);
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE);
     }
-    private void refreshTabs(){tabStrip.removeAllViews();for(int i=0;i<tabs.size();i++){final int ix=i;Tab t=tabs.get(i);TextView b=text((i==active?"● ":"")+shorten(t.title,16)+"  ×",11,i==active?TEXT:MUTED);b.setPadding(dp(10),dp(8),dp(10),dp(8));b.setBackground(shape(i==active?PANEL:BG,9,i==active?BLUE:0));b.setOnClickListener(v->{if(tabs.size()>ix){if(current()!=null)current().session.setActive(false);active=ix;current().session.setActive(true);content.removeAllViews();content.addView(current().view);address.setText(current().uri);refreshTabs();}});b.setOnLongClickListener(v->{closeTab(ix);return true;});LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(34));p.setMargins(dp(3),0,dp(3),0);tabStrip.addView(b,p);}}
-    private String shorten(String s,int n){return s.length()>n?s.substring(0,n-1)+"…":s;}
-    private void closeTab(int i){if(i<0||i>=tabs.size())return;Tab t=tabs.remove(i);t.session.close();if(tabs.isEmpty()){newTab(HOME);return;}active=Math.min(active,tabs.size()-1);current().session.setActive(true);content.removeAllViews();content.addView(current().view);address.setText(current().uri);refreshTabs();}
-    private void navigate(){String s=address.getText().toString().trim();if(s.isEmpty())return;String u;if(s.matches("(?i)^https?://.*"))u=s;else if(s.contains(" ")||!s.contains("."))u="https://duckduckgo.com/?q="+Uri.encode(s);else u="https://"+s;load(u);((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);current().view.requestFocus();}
-    private void load(String u){if(current()==null)return;current().uri=u;address.setText(u);current().session.loadUri(u);}
-    private void goBack(){if(current()!=null)current().session.goBack();}
-    private void goForward(){if(current()!=null)current().session.goForward();}
-    private void menu(){String[] items={"New tab","Extensions store","Bookmarks (coming soon)","Downloads (coming soon)","Settings","Close current tab"};new AlertDialog.Builder(this).setTitle("AUREXIS Browser").setItems(items,(d,w)->{if(w==0)newTab(HOME);if(w==1)showStore();if(w==4)settings();if(w==5)closeTab(active);}).show();}
-    private void settings(){new AlertDialog.Builder(this).setTitle("Browser settings").setMessage("Engine: Mozilla GeckoView\nABI: armeabi-v7a\nExtension source: addons.mozilla.org\nHardware acceleration: Android default\nMemory note: this device is below Mozilla's 2 GB recommendation.").setPositiveButton("OK",null).show();}
-    private void showStore(){
-        LinearLayout box=new LinearLayout(this);box.setPadding(dp(12),dp(8),dp(12),dp(8));box.setOrientation(LinearLayout.VERTICAL);box.setBackgroundColor(BG);
-        EditText q=new EditText(this);q.setSingleLine(true);q.setHint("Search open-source Firefox add-ons");q.setTextColor(TEXT);q.setHintTextColor(MUTED);q.setBackground(shape(PANEL,10,0xFF344D70));box.addView(q);
-        TextView info=text("Official Mozilla Add-ons catalogue · signed extensions only",10,MUTED);box.addView(info);
-        ScrollView scroll=new ScrollView(this);LinearLayout results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);scroll.addView(results);box.addView(scroll,new LinearLayout.LayoutParams(-1,dp(360)));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Extension Store").setView(box).setNegativeButton("Close",null).create();
-        q.setImeOptions(EditorInfo.IME_ACTION_SEARCH);q.setOnEditorActionListener((v,a,e)->{searchAddons(q.getText().toString(),results,info);return true;});
-        dialog.setOnShowListener(v->searchAddons("recommended",results,info));dialog.show();
+
+    private boolean dark() {
+        if (themeMode == THEME_DARK) return true;
+        if (themeMode == THEME_LIGHT) return false;
+        int night = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
     }
-    private void searchAddons(String query,LinearLayout target,TextView info){
-        target.removeAllViews();info.setText("Searching Mozilla Add-ons…");
-        new AsyncTask<Void,Void,JSONArray>(){
-            String error=null;
-            protected JSONArray doInBackground(Void...v){try{String url="https://addons.mozilla.org/api/v5/addons/search/?q="+URLEncoder.encode(query,"UTF-8")+"&app=android&lang=en-US&page_size=12";HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(12000);c.setReadTimeout(15000);c.setRequestProperty("User-Agent","AUREXIS-Browser/2");InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream();byte[]buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);c.disconnect();return new JSONObject(out.toString("UTF-8")).optJSONArray("results");}catch(Exception e){error=e.toString();return null;}}
-            protected void onPostExecute(JSONArray arr){target.removeAllViews();if(arr==null){info.setText("Catalogue unavailable: "+error);return;}info.setText(arr.length()+" results · Mozilla Add-ons");for(int i=0;i<arr.length();i++){JSONObject item=arr.optJSONObject(i);if(item==null)continue;String name=item.optString("name","Extension"),desc=item.optString("summary",""),slug=item.optString("slug","");JSONObject ver=item.optJSONObject("current_version");JSONArray f=ver==null?null:ver.optJSONArray("files");JSONObject file=f==null||f.length()==0?null:f.optJSONObject(0);String xpi=file==null?"":file.optString("url","");String id=item.optString("guid","");LinearLayout card=new LinearLayout(MainActivity.this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(9),dp(10),dp(9));card.setBackground(shape(PANEL,12,0));TextView title=text(name,14,TEXT);title.setGravity(Gravity.LEFT);title.setTypeface(null,Typeface.BOLD);card.addView(title);TextView summary=text(desc,11,MUTED);summary.setGravity(Gravity.LEFT);card.addView(summary);Button install=button("Install",()->installAddon(xpi,name));install.setEnabled(!xpi.isEmpty());LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,dp(40));bp.topMargin=dp(5);card.addView(install,bp);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.setMargins(0,dp(5),0,dp(5));target.addView(card,cp);}}
-        }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
+
+    private void resolveColors() {
+        boolean d = dark();
+        bg = d ? 0xFF101419 : 0xFFF4F6F8;
+        surface = d ? 0xFF1A222B : 0xFFFFFFFF;
+        surface2 = d ? 0xFF242F3A : 0xFFE9EEF2;
+        textColor = d ? 0xFFE8EDF2 : 0xFF18212A;
+        muted = d ? 0xFF9BA8B5 : 0xFF667482;
+        accent = d ? 0xFF83B7E8 : 0xFF1769AA;
+        outline = d ? 0xFF394754 : 0xFFD5DDE4;
     }
-    private void installAddon(String url,String name){if(url==null||url.isEmpty())return;new AlertDialog.Builder(this).setTitle("Install "+name+"?").setMessage("This extension is provided by Mozilla Add-ons. Review the permissions requested during installation.").setNegativeButton("Cancel",null).setPositiveButton("Install",(d,w)->{status.setText("Installing extension…");extensions.install(url,WebExtensionController.INSTALLATION_METHOD_MANAGER).accept(ext->{runOnUiThread(()->new AlertDialog.Builder(this).setMessage("Installed: "+name).setPositiveButton("OK",null).show());},err->{runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Installation failed").setMessage(err.toString()).setPositiveButton("OK",null).show());});}).show();}
-    @Override public void onBackPressed(){if(current()!=null){goBack();}else super.onBackPressed();}
-    @Override protected void onDestroy(){for(Tab t:tabs)t.session.close();tabs.clear();super.onDestroy();}
+
+    private GradientDrawable shape(int color, int radius, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        if (stroke != 0) d.setStroke(dp(1), stroke);
+        return d;
+    }
+
+    private TextView label(String value, int size, int color) {
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextSize(size);
+        v.setTextColor(color);
+        v.setGravity(Gravity.CENTER);
+        return v;
+    }
+
+    private TextView action(String glyph, String description, Runnable callback) {
+        TextView v = label(glyph, 21, textColor);
+        v.setContentDescription(description);
+        v.setBackground(shape(surface2, 13, 0));
+        v.setOnClickListener(view -> callback.run());
+        return v;
+    }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        themeMode = prefs().getInt(KEY_THEME, THEME_SYSTEM);
+        resolveColors();
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        applySystemBarContrast();
+        runtime = GeckoRuntime.create(this);
+        extensions = runtime.getWebExtensionController();
+        restoreTabs();
+        buildUI();
+        if (tabs.isEmpty()) addTab(HOME);
+        else showActiveTab();
+        handleIncoming(getIntent());
+    }
+
+    private void applySystemBarContrast() {
+        int flags = dark() ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncoming(intent);
+    }
+
+    private void handleIncoming(android.content.Intent intent) {
+        if (intent == null || intent.getDataString() == null) return;
+        String incoming = intent.getDataString();
+        if (current() == null) addTab(incoming); else navigateTo(incoming);
+    }
+
+    private void buildUI() {
+        View oldPage = current() == null ? null : current().view;
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(bg);
+        setContentView(root);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(18), dp(10), dp(16), dp(8));
+        header.setBackgroundColor(bg);
+
+        TextView mark = label("A", 22, accent);
+        mark.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        header.addView(mark, new LinearLayout.LayoutParams(dp(34), dp(38)));
+
+        LinearLayout identity = new LinearLayout(this);
+        identity.setOrientation(LinearLayout.VERTICAL);
+        TextView brand = label("AUREXIS", 14, textColor);
+        brand.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView product = label("BROWSER", 9, muted);
+        product.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        identity.addView(brand);
+        identity.addView(product);
+        header.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView tabCount = label(Integer.toString(tabs.size()), 12, textColor);
+        tabCount.setBackground(shape(surface2, 18, outline));
+        tabCount.setOnClickListener(v -> showTabOverview());
+        header.addView(tabCount, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        root.addView(header);
+
+        LinearLayout addressRow = new LinearLayout(this);
+        addressRow.setGravity(Gravity.CENTER_VERTICAL);
+        addressRow.setPadding(dp(14), dp(5), dp(14), dp(9));
+        addressRow.setBackgroundColor(bg);
+
+        address = new EditText(this);
+        address.setSingleLine(true);
+        address.setTextSize(14);
+        address.setTextColor(textColor);
+        address.setHintTextColor(muted);
+        address.setHint("Search or enter website");
+        address.setPadding(dp(14), 0, dp(12), 0);
+        address.setBackground(shape(surface, 15, outline));
+        address.setSelectAllOnFocus(true);
+        address.setImeOptions(EditorInfo.IME_ACTION_GO);
+        address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        address.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_GO ||
+                (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                submitAddress();
+                return true;
+            }
+            return false;
+        });
+        addressRow.addView(address, new LinearLayout.LayoutParams(0, dp(48), 1));
+        View add = action("+", "New tab", () -> addTab(HOME));
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        addParams.setMargins(dp(8), 0, 0, 0);
+        addressRow.addView(add, addParams);
+        root.addView(addressRow);
+
+        tabStrip = new LinearLayout(this);
+        tabStrip.setOrientation(LinearLayout.HORIZONTAL);
+        tabStrip.setPadding(dp(12), 0, dp(12), dp(8));
+        root.addView(tabStrip);
+
+        content = new FrameLayout(this);
+        content.setBackgroundColor(surface);
+        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (oldPage != null) {
+            if (oldPage.getParent() instanceof android.view.ViewGroup)
+                ((android.view.ViewGroup) oldPage.getParent()).removeView(oldPage);
+            content.addView(oldPage);
+        }
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setGravity(Gravity.CENTER);
+        bottom.setPadding(dp(12), dp(7), dp(12), dp(8));
+        bottom.setBackgroundColor(surface);
+        bottom.addView(bottomAction("‹", "Back", this::goBack));
+        bottom.addView(bottomAction("›", "Forward", this::goForward));
+        bottom.addView(bottomAction("⌂", "Home", () -> navigateTo(HOME)));
+        bottom.addView(bottomAction("↻", "Reload", this::reload));
+        bottom.addView(bottomAction("⋯", "Menu", this::showMenu));
+        root.addView(bottom);
+
+        pageStatus = label("Ready · GeckoView", 10, muted);
+        pageStatus.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        pageStatus.setPadding(dp(16), dp(4), dp(16), dp(6));
+        pageStatus.setBackgroundColor(surface);
+        root.addView(pageStatus);
+        refreshTabs();
+        if (current() != null) address.setText(current().uri);
+    }
+
+    private View bottomAction(String glyph, String desc, Runnable run) {
+        TextView item = label(glyph, 22, textColor);
+        item.setContentDescription(desc);
+        item.setOnClickListener(v -> run.run());
+        bottomItemPadding(item);
+        return item;
+    }
+
+    private void bottomItemPadding(TextView item) {
+        item.setPadding(dp(17), dp(5), dp(17), dp(5));
+        item.setBackground(shape(surface, 12, 0));
+    }
+
+    private Tab current() {
+        return active >= 0 && active < tabs.size() ? tabs.get(active) : null;
+    }
+
+    private void createSession(Tab tab) {
+        tab.session = new GeckoSession();
+        tab.session.open(runtime);
+        tab.view = new GeckoView(this);
+        tab.view.setSession(tab.session);
+        tab.session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
+            @Override public void onLocationChange(GeckoSession session, String uri,
+                    List<GeckoSession.PermissionDelegate.ContentPermission> perms, Boolean userGesture) {
+                tab.uri = uri == null ? "" : uri;
+                if (tabs.indexOf(tab) == active && address != null) address.setText(tab.uri);
+                if (!TextUtils.isEmpty(tab.uri) && (tab.uri.startsWith("http://") || tab.uri.startsWith("https://")))
+                    addHistory(tab.uri);
+            }
+        });
+        tab.session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
+            @Override public void onPageStart(GeckoSession session, String uri) {
+                if (tabs.indexOf(tab) == active && pageStatus != null) pageStatus.setText("Loading page…");
+            }
+            @Override public void onPageStop(GeckoSession session, boolean success) {
+                if (tabs.indexOf(tab) == active && pageStatus != null)
+                    pageStatus.setText(success ? "Page ready · GeckoView" : "Page load failed");
+            }
+        });
+        tab.session.setContentDelegate(new GeckoSession.ContentDelegate() {
+            @Override public void onTitleChange(GeckoSession session, String title) {
+                tab.title = TextUtils.isEmpty(title) ? "Untitled" : title;
+                if (tabs.indexOf(tab) == active) refreshTabs();
+            }
+        });
+    }
+
+    private void addTab(String uri) {
+        if (tabs.size() >= MAX_TABS) {
+            Toast.makeText(this, "Close a tab before opening another (8-tab limit)", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (current() != null) current().session.setActive(false);
+        Tab tab = new Tab();
+        tab.uri = uri;
+        createSession(tab);
+        tabs.add(tab);
+        active = tabs.size() - 1;
+        tab.session.setActive(true);
+        if (content != null) {
+            content.removeAllViews();
+            content.addView(tab.view);
+        }
+        if (address != null) address.setText(uri);
+        refreshTabs();
+        tab.session.loadUri(uri);
+        saveTabs();
+    }
+
+    private void selectTab(int index) {
+        if (index < 0 || index >= tabs.size() || index == active) return;
+        if (current() != null) current().session.setActive(false);
+        active = index;
+        current().session.setActive(true);
+        showActiveTab();
+    }
+
+    private void showActiveTab() {
+        if (current() == null || content == null) return;
+        if (current().view.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup) current().view.getParent()).removeView(current().view);
+        content.removeAllViews();
+        content.addView(current().view);
+        address.setText(current().uri);
+        refreshTabs();
+        saveTabs();
+    }
+
+    private void closeTab(int index) {
+        if (index < 0 || index >= tabs.size()) return;
+        Tab closing = tabs.remove(index);
+        closing.session.close();
+        if (tabs.isEmpty()) {
+            active = 0;
+            addTab(HOME);
+            return;
+        }
+        if (index < active) active--;
+        else if (index == active) active = Math.min(index, tabs.size() - 1);
+        showActiveTab();
+    }
+
+    private void refreshTabs() {
+        if (tabStrip == null) return;
+        tabStrip.removeAllViews();
+        for (int i = 0; i < tabs.size(); i++) {
+            final int index = i;
+            Tab tab = tabs.get(i);
+            TextView chip = label((i == active ? "●  " : "") + shorten(tab.title, 13) + "   ×",
+                    11, i == active ? textColor : muted);
+            chip.setSingleLine(true);
+            chip.setEllipsize(TextUtils.TruncateAt.END);
+            chip.setPadding(dp(12), dp(8), dp(12), dp(8));
+            chip.setBackground(shape(i == active ? surface2 : bg, 12, i == active ? accent : outline));
+            chip.setOnClickListener(v -> {
+                if (index == active) closeTab(index);
+                else selectTab(index);
+            });
+            chip.setOnLongClickListener(v -> { showTabOverview(); return true; });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(36));
+            p.setMargins(0, 0, dp(7), 0);
+            tabStrip.addView(chip, p);
+        }
+    }
+
+    private String shorten(String value, int max) {
+        if (value == null) return "Tab";
+        return value.length() > max ? value.substring(0, max - 1) + "…" : value;
+    }
+
+    private void submitAddress() {
+        String input = address.getText().toString().trim();
+        if (input.isEmpty()) return;
+        String target = normalizeInput(input);
+        navigateTo(target);
+        try {
+            ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE))
+                    .hideSoftInputFromWindow(address.getWindowToken(), 0);
+        } catch (Exception ignored) { }
+        current().view.requestFocus();
+    }
+
+    private String normalizeInput(String input) {
+        if (input.matches("(?i)^https?://.*")) return input;
+        if (input.contains(" ") || (!input.contains(".") && !input.equalsIgnoreCase("localhost"))) {
+            try { return "https://duckduckgo.com/?q=" + URLEncoder.encode(input, "UTF-8"); }
+            catch (Exception ignored) { return HOME; }
+        }
+        return "https://" + input;
+    }
+
+    private void navigateTo(String uri) {
+        if (current() == null) { addTab(uri); return; }
+        current().uri = uri;
+        address.setText(uri);
+        current().session.loadUri(uri);
+        saveTabs();
+    }
+
+    private void reload() {
+        if (current() != null) current().session.reload();
+    }
+
+    private void goBack() {
+        if (current() != null && current().session.canGoBack()) current().session.goBack();
+        else Toast.makeText(this, "No previous page", Toast.LENGTH_SHORT).show();
+    }
+
+    private void goForward() {
+        if (current() != null && current().session.canGoForward()) current().session.goForward();
+    }
+
+    private void showMenu() {
+        String[] options = {"New tab", "Bookmarks", "History", "Extensions", "Appearance", "Browser settings"};
+        new AlertDialog.Builder(this).setItems(options, (dialog, which) -> {
+            switch (which) {
+                case 0: addTab(HOME); break;
+                case 1: showBookmarks(); break;
+                case 2: showHistory(); break;
+                case 3: showExtensionsInfo(); break;
+                case 4: chooseTheme(); break;
+                case 5: showSettings(); break;
+            }
+        }).show();
+    }
+
+    private void showTabOverview() {
+        if (tabs.isEmpty()) return;
+        String[] names = new String[tabs.size()];
+        for (int i = 0; i < tabs.size(); i++)
+            names[i] = (i == active ? "●  " : "") + tabs.get(i).title + "\n" + tabs.get(i).uri;
+        new AlertDialog.Builder(this).setTitle("Open tabs")
+                .setItems(names, (d, which) -> selectTab(which))
+                .setNeutralButton("New tab", (d, w) -> addTab(HOME))
+                .setNegativeButton("Close active", (d, w) -> closeTab(active)).show();
+    }
+
+    private void chooseTheme() {
+        String[] choices = {"Use device setting", "Light", "Dark"};
+        new AlertDialog.Builder(this).setTitle("Appearance")
+                .setSingleChoiceItems(choices, themeMode, (dialog, which) -> {
+                    themeMode = which;
+                    prefs().edit().putInt(KEY_THEME, themeMode).apply();
+                    dialog.dismiss();
+                    resolveColors();
+                    getWindow().setStatusBarColor(bg);
+                    getWindow().setNavigationBarColor(bg);
+                    applySystemBarContrast();
+                    buildUI();
+                    showActiveTab();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void showSettings() {
+        String message = "Engine: Mozilla GeckoView\nArchitecture: ARMv7 (armeabi-v7a)\n"
+                + "Search provider: DuckDuckGo\nOpen tabs: " + tabs.size() + " / " + MAX_TABS
+                + "\nTheme: " + (themeMode == THEME_SYSTEM ? "System" : themeMode == THEME_LIGHT ? "Light" : "Dark")
+                + "\n\nAUREXIS does not use Chromium or Google Play Services.";
+        new AlertDialog.Builder(this).setTitle("Browser settings").setMessage(message)
+                .setPositiveButton("Appearance", (d, w) -> chooseTheme())
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void addBookmark() {
+        if (current() == null) return;
+        JSONArray data = new JSONArray();
+        try {
+            String raw = prefs().getString("bookmarks", "[]");
+            data = new JSONArray(raw);
+            boolean exists = false;
+            for (int i = 0; i < data.length(); i++)
+                if (current().uri.equals(data.optJSONObject(i).optString("url"))) exists = true;
+            if (!exists) {
+                org.json.JSONObject item = new org.json.JSONObject();
+                item.put("title", current().title);
+                item.put("url", current().uri);
+                data.put(item);
+                prefs().edit().putString("bookmarks", data.toString()).apply();
+                Toast.makeText(this, "Bookmark saved", Toast.LENGTH_SHORT).show();
+            } else Toast.makeText(this, "Already bookmarked", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) { Toast.makeText(this, "Could not save bookmark", Toast.LENGTH_SHORT).show(); }
+    }
+
+    private void showBookmarks() {
+        JSONArray data;
+        try { data = new JSONArray(prefs().getString("bookmarks", "[]")); }
+        catch (Exception e) { data = new JSONArray(); }
+        if (data.length() == 0) {
+            new AlertDialog.Builder(this).setTitle("Bookmarks").setMessage("No bookmarks saved yet.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] entries = new String[data.length()];
+        for (int i = 0; i < data.length(); i++) {
+            org.json.JSONObject item = data.optJSONObject(i);
+            entries[i] = item.optString("title", "Bookmark") + "\n" + item.optString("url");
+        }
+        JSONArray finalData = data;
+        new AlertDialog.Builder(this).setTitle("Bookmarks").setItems(entries, (d, which) -> {
+            navigateTo(finalData.optJSONObject(which).optString("url"));
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void addHistory(String uri) {
+        if (uri.equals(HOME)) return;
+        if (history.isEmpty() || !history.get(history.size() - 1).equals(uri)) history.add(uri);
+        while (history.size() > 100) history.remove(0);
+        JSONArray array = new JSONArray();
+        for (String item : history) array.put(item);
+        prefs().edit().putString("history", array.toString()).apply();
+    }
+
+    private void showHistory() {
+        String raw = prefs().getString("history", "[]");
+        JSONArray data;
+        try { data = new JSONArray(raw); } catch (Exception e) { data = new JSONArray(); }
+        if (data.length() == 0) {
+            new AlertDialog.Builder(this).setTitle("History").setMessage("No browsing history yet.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] entries = new String[data.length()];
+        for (int i = 0; i < data.length(); i++) entries[i] = data.optString(data.length() - 1 - i);
+        new AlertDialog.Builder(this).setTitle("History").setItems(entries, (d, which) -> navigateTo(entries[which]))
+                .setNeutralButton("Clear history", (d, w) -> {
+                    history.clear();
+                    prefs().edit().remove("history").apply();
+                    Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show();
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void restoreTabs() {
+        String raw = prefs().getString(KEY_TABS, "[]");
+        JSONArray saved;
+        try { saved = new JSONArray(raw); } catch (Exception e) { saved = new JSONArray(); }
+        active = Math.max(0, Math.min(prefs().getInt(KEY_ACTIVE, 0), Math.max(0, saved.length() - 1)));
+        for (int i = 0; i < saved.length() && i < MAX_TABS; i++) {
+            String uri = saved.optString(i, HOME);
+            if (uri.isEmpty()) uri = HOME;
+            Tab tab = new Tab();
+            tab.uri = uri;
+            createSession(tab);
+            tabs.add(tab);
+        }
+        if (saved.length() == 0) active = 0;
+        String oldHistory = prefs().getString("history", "[]");
+        try {
+            JSONArray h = new JSONArray(oldHistory);
+            for (int i = 0; i < h.length(); i++) history.add(h.optString(i));
+        } catch (Exception ignored) { }
+    }
+
+    private void saveTabs() {
+        JSONArray array = new JSONArray();
+        for (Tab tab : tabs) array.put(tab.uri);
+        prefs().edit().putString(KEY_TABS, array.toString()).putInt(KEY_ACTIVE, active).apply();
+    }
+
+    private void showExtensionsInfo() {
+        new AlertDialog.Builder(this).setTitle("Extensions")
+                .setMessage("GeckoView supports compatible WebExtensions. Extension installation and management will be exposed here in a dedicated screen.")
+                .setPositiveButton("OK", null).show();
+    }
+
+    @Override protected void onPause() {
+        if (current() != null) current().session.setActive(false);
+        saveTabs();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (current() != null) current().session.setActive(true);
+    }
+
+    @Override public void onBackPressed() {
+        if (current() != null && current().session.canGoBack()) current().session.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override protected void onDestroy() {
+        saveTabs();
+        for (Tab tab : tabs) if (tab.session != null) tab.session.close();
+        tabs.clear();
+        super.onDestroy();
+    }
 }
