@@ -226,6 +226,142 @@ public class MainActivity extends Activity {
         if (current() != null) address.setText(current().uri);
     }
 
+    private View buildStartPage() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(20), dp(24), dp(20), dp(20));
+        page.setBackgroundColor(surface);
+
+        TextView logo = label("AUREXIS", 27, textColor);
+        logo.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView version = label("BROWSER 2", 11, accent);
+        version.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView motto = label("Fast  ·  Private  ·  Yours", 12, muted);
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(0, dp(28), 0, dp(22));
+        brand.setGravity(Gravity.CENTER);
+        brand.addView(logo);
+        brand.addView(version);
+        brand.addView(motto);
+        page.addView(brand);
+
+        LinearLayout search = new LinearLayout(this);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        search.setPadding(dp(12), 0, dp(6), 0);
+        search.setBackground(shape(surface2, 18, outline));
+        EditText query = new EditText(this);
+        query.setSingleLine(true);
+        query.setTextSize(14);
+        query.setTextColor(textColor);
+        query.setHintTextColor(muted);
+        query.setHint("Search or enter address");
+        query.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        query.setImeOptions(EditorInfo.IME_ACTION_GO);
+        query.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        query.setOnEditorActionListener((v, id, event) -> {
+            if (id == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                navigateTo(normalizeInput(query.getText().toString().trim()));
+                return true;
+            }
+            return false;
+        });
+        search.addView(label("⌕", 20, muted), new LinearLayout.LayoutParams(dp(28), dp(48)));
+        search.addView(query, new LinearLayout.LayoutParams(0, dp(48), 1));
+        TextView go = label("→", 20, accent);
+        go.setOnClickListener(v -> navigateTo(normalizeInput(query.getText().toString().trim())));
+        search.addView(go, new LinearLayout.LayoutParams(dp(38), dp(44)));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(50));
+        searchParams.setMargins(0, 0, 0, dp(24));
+        page.addView(search, searchParams);
+
+        TextView shortcutsTitle = label("SHORTCUTS", 11, muted);
+        shortcutsTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        shortcutsTitle.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        page.addView(shortcutsTitle);
+        String[][] sites = {
+            {"▶", "YouTube", "https://youtube.com"},
+            {"◉", "DuckDuckGo", "https://duckduckgo.com"},
+            {"W", "Wikipedia", "https://wikipedia.org"},
+            {"⌘", "GitHub", "https://github.com"},
+            {"●", "Reddit", "https://reddit.com"},
+            {"𝕏", "X", "https://x.com"},
+            {"✳", "OpenAI", "https://openai.com"},
+            {"+", "Add", ""}
+        };
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < sites.length; i += 4) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int j = i; j < i + 4; j++) {
+                final String url = sites[j][2];
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                tile.setPadding(dp(3), dp(9), dp(3), dp(8));
+                TextView glyph = label(sites[j][0], 22, accent);
+                glyph.setBackground(shape(surface2, 15, outline));
+                tile.addView(glyph, new LinearLayout.LayoutParams(dp(48), dp(48)));
+                tile.addView(label(sites[j][1], 10, textColor));
+                tile.setOnClickListener(v -> {
+                    if (url.isEmpty()) addShortcut();
+                    else navigateTo(url);
+                });
+                row.addView(tile, new LinearLayout.LayoutParams(0, dp(82), 1));
+            }
+            grid.addView(row);
+        }
+        page.addView(grid);
+
+        LinearLayout recentHead = new LinearLayout(this);
+        recentHead.setGravity(Gravity.CENTER_VERTICAL);
+        TextView recentTitle = label("RECENTLY VISITED", 11, muted);
+        recentTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        recentTitle.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        recentHead.addView(recentTitle, new LinearLayout.LayoutParams(0, dp(40), 1));
+        TextView viewAll = label("View all  ›", 11, accent);
+        viewAll.setOnClickListener(v -> showHistory());
+        recentHead.addView(viewAll);
+        page.addView(recentHead);
+        LinearLayout recent = new LinearLayout(this);
+        recent.setOrientation(LinearLayout.VERTICAL);
+        int shown = 0;
+        for (int i = history.size() - 1; i >= 0 && shown < 4; i--) {
+            final String url = history.get(i);
+            TextView item = label("◉   " + shorten(url, 42), 12, textColor);
+            item.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(12), 0, dp(10), 0);
+            item.setBackground(shape(surface2, 12, outline));
+            item.setOnClickListener(v -> navigateTo(url));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(42));
+            rp.setMargins(0, 0, 0, dp(5));
+            recent.addView(item, rp);
+            shown++;
+        }
+        if (shown == 0) {
+            TextView empty = label("Your recent pages will appear here", 12, muted);
+            empty.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            recent.addView(empty, new LinearLayout.LayoutParams(-1, dp(42)));
+        }
+        page.addView(recent);
+        scroll.addView(page);
+        return scroll;
+    }
+
+    private void addShortcut() {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setHint("https://example.com");
+        new AlertDialog.Builder(this).setTitle("Open website").setView(field)
+                .setPositiveButton("Open", (d, w) -> {
+                    String value = field.getText().toString().trim();
+                    if (!value.isEmpty()) navigateTo(normalizeInput(value));
+                }).setNegativeButton("Cancel", null).show();
+    }
+
     private View bottomAction(String glyph, String desc, Runnable run) {
         TextView item = label(glyph, 22, textColor);
         item.setContentDescription(desc);
@@ -285,7 +421,7 @@ public class MainActivity extends Activity {
     private void ensureSession(Tab tab) {
         if (tab == null || tab.session != null) return;
         createSession(tab);
-        tab.session.loadUri(TextUtils.isEmpty(tab.uri) ? HOME : tab.uri);
+        if (!HOME.equals(tab.uri)) tab.session.loadUri(TextUtils.isEmpty(tab.uri) ? HOME : tab.uri);
     }
 
     private void addTab(String uri) {
@@ -310,11 +446,12 @@ public class MainActivity extends Activity {
         tab.session.setActive(true);
         if (content != null) {
             content.removeAllViews();
-            content.addView(tab.view);
+            if (HOME.equals(uri)) content.addView(buildStartPage());
+            else content.addView(tab.view);
         }
-        if (address != null) address.setText(uri);
+        if (address != null) address.setText(HOME.equals(uri) ? "" : uri);
         refreshTabs();
-        tab.session.loadUri(uri);
+        if (!HOME.equals(uri)) tab.session.loadUri(uri);
         saveTabs();
     }
 
@@ -333,8 +470,13 @@ public class MainActivity extends Activity {
         if (current().view.getParent() instanceof android.view.ViewGroup)
             ((android.view.ViewGroup) current().view.getParent()).removeView(current().view);
         content.removeAllViews();
-        content.addView(current().view);
-        address.setText(current().uri);
+        if (HOME.equals(current().uri)) {
+            content.addView(buildStartPage());
+            address.setText("");
+        } else {
+            content.addView(current().view);
+            address.setText(current().uri);
+        }
         refreshTabs();
         saveTabs();
     }
