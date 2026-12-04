@@ -291,12 +291,19 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Defer Gecko session creation for restored background tabs. */
+    private void ensureSession(Tab tab) {
+        if (tab == null || tab.session != null) return;
+        createSession(tab);
+        tab.session.loadUri(TextUtils.isEmpty(tab.uri) ? HOME : tab.uri);
+    }
+
     private void addTab(String uri) {
         if (tabs.size() >= MAX_TABS) {
             Toast.makeText(this, "Close a tab before opening another (8-tab limit)", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (current() != null) current().session.setActive(false);
+        if (current() != null && current().session != null) current().session.setActive(false);
         Tab tab = new Tab();
         tab.uri = uri;
         createSession(tab);
@@ -315,14 +322,16 @@ public class MainActivity extends Activity {
 
     private void selectTab(int index) {
         if (index < 0 || index >= tabs.size() || index == active) return;
-        if (current() != null) current().session.setActive(false);
+        if (current() != null && current().session != null) current().session.setActive(false);
         active = index;
+        ensureSession(current());
         current().session.setActive(true);
         showActiveTab();
     }
 
     private void showActiveTab() {
         if (current() == null || content == null) return;
+        ensureSession(current());
         if (current().view.getParent() instanceof android.view.ViewGroup)
             ((android.view.ViewGroup) current().view.getParent()).removeView(current().view);
         content.removeAllViews();
@@ -335,7 +344,7 @@ public class MainActivity extends Activity {
     private void closeTab(int index) {
         if (index < 0 || index >= tabs.size()) return;
         Tab closing = tabs.remove(index);
-        closing.session.close();
+        if (closing.session != null) closing.session.close();
         if (tabs.isEmpty()) {
             active = 0;
             addTab(HOME);
@@ -546,8 +555,7 @@ public class MainActivity extends Activity {
             if (uri.isEmpty()) uri = HOME;
             Tab tab = new Tab();
             tab.uri = uri;
-            createSession(tab);
-            tab.session.loadUri(uri);
+            // Background tabs remain lightweight until the user selects them.
             tabs.add(tab);
         }
         if (saved.length() == 0) active = 0;
@@ -571,14 +579,17 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        if (current() != null) current().session.setActive(false);
+        if (current() != null && current().session != null) current().session.setActive(false);
         saveTabs();
         super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (current() != null) current().session.setActive(true);
+        if (current() != null) {
+            ensureSession(current());
+            current().session.setActive(true);
+        }
     }
 
     @Override public void onBackPressed() {
