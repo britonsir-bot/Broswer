@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
         String uri = HOME;
         boolean canGoBack = false;
         boolean canGoForward = false;
+        boolean isPrivate = false;
     }
 
     private int dp(float value) {
@@ -250,7 +251,8 @@ public class MainActivity extends Activity {
                     List<GeckoSession.PermissionDelegate.ContentPermission> perms, Boolean userGesture) {
                 tab.uri = uri == null ? "" : uri;
                 if (tabs.indexOf(tab) == active && address != null) address.setText(tab.uri);
-                if (!TextUtils.isEmpty(tab.uri) && (tab.uri.startsWith("http://") || tab.uri.startsWith("https://")))
+                if (!tab.isPrivate && !TextUtils.isEmpty(tab.uri)
+                        && (tab.uri.startsWith("http://") || tab.uri.startsWith("https://")))
                     addHistory(tab.uri);
             }
             @Override public void onCanGoBack(GeckoSession session, boolean canGoBack) {
@@ -285,6 +287,12 @@ public class MainActivity extends Activity {
     }
 
     private void addTab(String uri) {
+        addTab(uri, false);
+    }
+
+    private void addPrivateTab() { addTab(HOME, true); }
+
+    private void addTab(String uri, boolean privateMode) {
         if (tabs.size() >= MAX_TABS) {
             Toast.makeText(this, "Close a tab before opening another (8-tab limit)", Toast.LENGTH_SHORT).show();
             return;
@@ -292,6 +300,7 @@ public class MainActivity extends Activity {
         if (current() != null && current().session != null) current().session.setActive(false);
         Tab tab = new Tab();
         tab.uri = uri;
+        tab.isPrivate = privateMode;
         createSession(tab);
         tabs.add(tab);
         active = tabs.size() - 1;
