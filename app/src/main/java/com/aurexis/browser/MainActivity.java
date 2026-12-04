@@ -409,15 +409,16 @@ public class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        String[] options = {"New tab", "Bookmarks", "History", "Extensions", "Appearance", "Browser settings"};
+        String[] options = {"New tab", "Bookmark this page", "Bookmarks", "History", "Extensions", "Appearance", "Browser settings"};
         new AlertDialog.Builder(this).setItems(options, (dialog, which) -> {
             switch (which) {
                 case 0: addTab(HOME); break;
-                case 1: showBookmarks(); break;
-                case 2: showHistory(); break;
-                case 3: showExtensionsInfo(); break;
-                case 4: chooseTheme(); break;
-                case 5: showSettings(); break;
+                case 1: addBookmark(); break;
+                case 2: showBookmarks(); break;
+                case 3: showHistory(); break;
+                case 4: showExtensionsInfo(); break;
+                case 5: chooseTheme(); break;
+                case 6: showSettings(); break;
             }
         }).show();
     }
@@ -538,6 +539,7 @@ public class MainActivity extends Activity {
             Tab tab = new Tab();
             tab.uri = uri;
             createSession(tab);
+            tab.session.loadUri(uri);
             tabs.add(tab);
         }
         if (saved.length() == 0) active = 0;
