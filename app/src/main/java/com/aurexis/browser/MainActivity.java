@@ -450,15 +450,24 @@ public class MainActivity extends Activity {
         panel.addView(heading);
 
         addMenuDivider(panel);
-        addMenuRow(dialog, panel, "＋", "New tab", "Open a fresh page", () -> addTab(HOME));
-        addMenuRow(dialog, panel, "☆", "Bookmark this page", "Save the current page", this::addBookmark);
-        addMenuDivider(panel);
-        addMenuRow(dialog, panel, "▤", "Bookmarks", "Your saved pages", this::showBookmarks);
-        addMenuRow(dialog, panel, "◷", "History", "Recently visited pages", this::showHistory);
-        addMenuRow(dialog, panel, "⌘", "Extensions", "Web extension support", this::showExtensionsInfo);
-        addMenuDivider(panel);
-        addMenuRow(dialog, panel, "◐", "Appearance", "Light, dark or system theme", this::chooseTheme);
-        addMenuRow(dialog, panel, "⚙", "Browser settings", "Engine and browser details", this::showSettings);
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        addMenuTileRow(dialog, grid, new String[]{"＋", "◉"}, new String[]{"New tab", "Private tab"},
+                new String[]{"Open a new page", "No saved history"},
+                new Runnable[]{() -> addTab(HOME), this::addPrivateTab});
+        addMenuTileRow(dialog, grid, new String[]{"☆", "◷"}, new String[]{"Bookmarks", "History"},
+                new String[]{"Saved pages", "Recently visited"},
+                new Runnable[]{this::showBookmarks, this::showHistory});
+        addMenuTileRow(dialog, grid, new String[]{"↓", "⌘"}, new String[]{"Downloads", "Extensions"},
+                new String[]{"Downloaded files", "Manage add-ons"},
+                new Runnable[]{this::showDownloads, this::showExtensionsInfo});
+        addMenuTileRow(dialog, grid, new String[]{"◐", "⚙"}, new String[]{"Appearance", "Browser settings"},
+                new String[]{"Theme and layout", "Privacy and preferences"},
+                new Runnable[]{this::chooseTheme, this::showSettings});
+        panel.addView(grid);
+        TextView version = label("AUREXIS BROWSER 2 · 2.1.0", 10, muted);
+        version.setPadding(0, dp(12), 0, dp(2));
+        panel.addView(version);
 
         dialog.setContentView(panel);
         dialog.show();
@@ -508,6 +517,43 @@ public class MainActivity extends Activity {
             action.run();
         });
         panel.addView(row, new LinearLayout.LayoutParams(-1, dp(54)));
+    }
+
+    private void addMenuTileRow(Dialog dialog, LinearLayout parent, String[] glyphs,
+                                 String[] titles, String[] details, Runnable[] actions) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < 2; i++) {
+            final Runnable action = actions[i];
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setPadding(dp(12), dp(10), dp(8), dp(9));
+            tile.setBackground(shape(surface2, 16, outline));
+            TextView icon = label(glyphs[i], 22, accent);
+            icon.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            TextView title = label(titles[i], 13, textColor);
+            title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            TextView detail = label(details[i], 10, muted);
+            detail.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            tile.addView(icon);
+            tile.addView(title);
+            tile.addView(detail);
+            tile.setOnClickListener(v -> { dialog.dismiss(); action.run(); });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(94), 1);
+            if (i == 0) p.setMargins(0, 0, dp(7), 0);
+            else p.setMargins(dp(7), 0, 0, 0);
+            row.addView(tile, p);
+        }
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+        rp.setMargins(0, 0, 0, dp(8));
+        parent.addView(row, rp);
+    }
+
+    private void showDownloads() {
+        new AlertDialog.Builder(this).setTitle("Downloads")
+                .setMessage("No downloads are recorded yet. Download handling is not connected in this build.")
+                .setPositiveButton("OK", null).show();
     }
 
     private void showTabOverview() {
