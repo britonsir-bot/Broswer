@@ -74,13 +74,13 @@ public class MainActivity extends Activity {
 
     private void resolveColors() {
         boolean d = dark();
-        bg = d ? 0xFF101419 : 0xFFF4F6F8;
-        surface = d ? 0xFF1A222B : 0xFFFFFFFF;
-        surface2 = d ? 0xFF242F3A : 0xFFE9EEF2;
+        bg = d ? 0xFF101923 : 0xFFF2F6FB;
+        surface = d ? 0xFF1B2936 : 0xFFFFFFFF;
+        surface2 = d ? 0xFF223545 : 0xFFE8F0F6;
         textColor = d ? 0xFFE8EDF2 : 0xFF18212A;
         muted = d ? 0xFF9BA8B5 : 0xFF667482;
-        accent = d ? 0xFF83B7E8 : 0xFF1769AA;
-        outline = d ? 0xFF394754 : 0xFFD5DDE4;
+        accent = d ? 0xFF42C7B8 : 0xFF087F83;
+        outline = d ? 0xFF344A5B : 0xFFD7E1E9;
     }
 
     private GradientDrawable shape(int color, int radius, int stroke) {
