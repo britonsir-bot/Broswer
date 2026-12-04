@@ -36,14 +36,15 @@ jobs:
         run: |
           chmod +x gradlew build.sh
           ./gradlew --no-daemon --stacktrace :app:clean :app:assembleDebug
-      - name: Verify APK
+      - name: Name and verify APK
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          test -s "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | head -n 8
+          mkdir -p release
+          cp app/build/outputs/apk/debug/app-debug.apk release/AUREXIS-Browser-2.1.0-ARMv7.apk
+          test -s release/AUREXIS-Browser-2.1.0-ARMv7.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging release/AUREXIS-Browser-2.1.0-ARMv7.apk | head -n 8
       - uses: actions/upload-artifact@v4
         with:
-          name: AUREXIS-Browser-2.1.0-ARMv7-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: AUREXIS-Browser-2.1.0-ARMv7
+          path: release/AUREXIS-Browser-2.1.0-ARMv7.apk
           if-no-files-found: error
           retention-days: 14
