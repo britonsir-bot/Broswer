@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         ContentBlocking.Settings blocking = new ContentBlocking.Settings.Builder()
                 .antiTracking(ContentBlocking.AntiTracking.STRICT)
                 .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_NON_TRACKERS)
-                .cookieBehaviorPrivateMode(ContentBlocking.CookieBehavior.ACCEPT_NON_TRACKERS)
+                .cookieBehaviorPrivateMode(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
                 .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
                 .strictSocialTrackingProtection(true)
                 .cookiePurging(true)
@@ -399,7 +399,7 @@ public class MainActivity extends Activity {
     private void createSession(Tab tab) {
         GeckoSessionSettings settings = new GeckoSessionSettings.Builder()
                 .usePrivateMode(tab.isPrivate)
-                .useTrackingProtection(prefs().getBoolean("tracking_protection", true))
+                .useTrackingProtection(true)
                 .build();
         tab.session = new GeckoSession(settings);
         tab.session.open(runtime);
@@ -855,10 +855,10 @@ public class MainActivity extends Activity {
         addSettingsRow(body, "Language", java.util.Locale.getDefault().getDisplayLanguage(), "Uses Android language",
                 () -> openAndroidSettings(android.provider.Settings.ACTION_LOCALE_SETTINGS));
         addSettingsSection(body, "PRIVACY & SECURITY");
-        addSettingsRow(body, "AUREXIS Shield", "Strict protection enabled",
-                "Tracker, social, bounce and fingerprinting protection",
+        addSettingsRow(body, "AUREXIS Shield", "Always on · Strict",
+                "Protects normal and private tabs automatically",
                 () -> showInfo("AUREXIS Shield",
-                        "Always-on engine protections currently enabled:\\n\\n"
+                        "Always-on protection for every tab:\\n\\n"
                         + "• Strict anti-tracking lists\\n"
                         + "• Third-party tracker-cookie blocking\\n"
                         + "• Tracking-cookie purging\\n"
@@ -866,12 +866,12 @@ public class MainActivity extends Activity {
                         + "• Fingerprinting protection\\n"
                         + "• Global Privacy Control signal\\n\\n"
                         + "A separate advertising filter engine is the next stage; this is not yet full cosmetic or network ad blocking."));
-        addSettingsRow(body, "Private mode", "Isolated private sessions",
-                "Private tabs are excluded from saved history and tab restore",
+        addSettingsRow(body, "Private mode", "Shield + stricter isolation",
+                "First-party isolation, private storage and no saved history",
                 () -> showInfo("AUREXIS Private",
-                        "Private tabs use GeckoView private browsing sessions. Their URLs are not written to normal browsing history or restored tabs. Close all private tabs when finished."));
+                        "Private tabs keep AUREXIS Shield enabled and add GeckoView private storage, stricter third-party cookie isolation, fingerprinting protection and email tracker blocking. Private URLs are not written to normal history or restored tabs. Close private tabs when finished."));
         addSettingsRow(body, "Cookies", "Tracker cookies restricted", "Non-tracker site data remains available",
-                () -> showInfo("Cookie protection", "Third-party tracker cookies are restricted. Private sessions use GeckoView's private storage mode."));
+                () -> showInfo("Cookie protection", "Normal tabs block known tracker cookies. Private tabs additionally isolate third-party site data."));
         addSettingsRow(body, "Global Privacy Control", "Enabled", "Send websites a privacy preference signal",
                 () -> showInfo("Global Privacy Control", "AUREXIS sends the Global Privacy Control signal where supported. Websites are not guaranteed to honour it."));
         addSettingsRow(body, "Site settings", "Android app permissions", "Review browser permissions",
