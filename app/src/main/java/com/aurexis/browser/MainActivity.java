@@ -380,7 +380,11 @@ public class MainActivity extends Activity {
     }
 
     private void createSession(Tab tab) {
-        tab.session = new GeckoSession();
+        GeckoSessionSettings settings = new GeckoSessionSettings.Builder()
+                .usePrivateMode(tab.isPrivate)
+                .useTrackingProtection(prefs().getBoolean("tracking_protection", true))
+                .build();
+        tab.session = new GeckoSession(settings);
         tab.session.open(runtime);
         tab.view = new GeckoView(this);
         tab.view.setSession(tab.session);
@@ -834,8 +838,17 @@ public class MainActivity extends Activity {
         addSettingsRow(body, "Language", java.util.Locale.getDefault().getDisplayLanguage(), "Uses Android language",
                 () -> openAndroidSettings(android.provider.Settings.ACTION_LOCALE_SETTINGS));
         addSettingsSection(body, "PRIVACY & SECURITY");
-        addSettingsRow(body, "Tracking protection", "GeckoView defaults", "Custom controls not exposed yet",
-                () -> showInfo("Tracking protection", "GeckoView applies its configured protection defaults. Custom controls are not exposed yet."));
+        boolean tracking = prefs().getBoolean("tracking_protection", true);
+        addSettingsRow(body, "Tracking protection", tracking ? "Enabled" : "Disabled", "Applies to newly created tabs",
+                () -> new AlertDialog.Builder(this).setTitle("Tracking protection")
+                        .setMessage("Enable GeckoView tracking protection for new tabs?")
+                        .setPositiveButton("Enable", (d, w) -> {
+                            prefs().edit().putBoolean("tracking_protection", true).apply();
+                            showSettings();
+                        }).setNeutralButton("Disable", (d, w) -> {
+                            prefs().edit().putBoolean("tracking_protection", false).apply();
+                            showSettings();
+                        }).setNegativeButton("Cancel", null).show());
         addSettingsRow(body, "Cookies", "Managed by GeckoView", "Per-site controls not exposed yet",
                 () -> showInfo("Cookies", "Per-site cookie controls are not available in this build."));
         addSettingsRow(body, "Site settings", "Android app permissions", "Review browser permissions",
