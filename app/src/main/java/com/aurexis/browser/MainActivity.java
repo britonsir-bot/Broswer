@@ -115,7 +115,24 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
         applySystemBarContrast();
-        runtime = GeckoRuntime.create(this);
+        ContentBlocking.Settings blocking = new ContentBlocking.Settings.Builder()
+                .antiTracking(ContentBlocking.AntiTracking.STRICT)
+                .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_NON_TRACKERS)
+                .cookieBehaviorPrivateMode(ContentBlocking.CookieBehavior.ACCEPT_NON_TRACKERS)
+                .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
+                .strictSocialTrackingProtection(true)
+                .cookiePurging(true)
+                .bounceTrackingProtectionMode(
+                        ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED)
+                .emailTrackerBlockingPrivateMode(true)
+                .build();
+        GeckoRuntimeSettings runtimeSettings = new GeckoRuntimeSettings.Builder()
+                .contentBlocking(blocking)
+                .globalPrivacyControlEnabled(true)
+                .build();
+        runtime = GeckoRuntime.create(this, runtimeSettings);
+        runtime.getSettings().setFingerprintingProtection(true);
+        runtime.getSettings().setFingerprintingProtectionPrivateBrowsing(true);
         extensions = runtime.getWebExtensionController();
         restoreTabs();
         buildUI();
@@ -838,19 +855,25 @@ public class MainActivity extends Activity {
         addSettingsRow(body, "Language", java.util.Locale.getDefault().getDisplayLanguage(), "Uses Android language",
                 () -> openAndroidSettings(android.provider.Settings.ACTION_LOCALE_SETTINGS));
         addSettingsSection(body, "PRIVACY & SECURITY");
-        boolean tracking = prefs().getBoolean("tracking_protection", true);
-        addSettingsRow(body, "Tracking protection", tracking ? "Enabled" : "Disabled", "Applies to newly created tabs",
-                () -> new AlertDialog.Builder(this).setTitle("Tracking protection")
-                        .setMessage("Enable GeckoView tracking protection for new tabs?")
-                        .setPositiveButton("Enable", (d, w) -> {
-                            prefs().edit().putBoolean("tracking_protection", true).apply();
-                            showSettings();
-                        }).setNeutralButton("Disable", (d, w) -> {
-                            prefs().edit().putBoolean("tracking_protection", false).apply();
-                            showSettings();
-                        }).setNegativeButton("Cancel", null).show());
-        addSettingsRow(body, "Cookies", "Managed by GeckoView", "Per-site controls not exposed yet",
-                () -> showInfo("Cookies", "Per-site cookie controls are not available in this build."));
+        addSettingsRow(body, "AUREXIS Shield", "Strict protection enabled",
+                "Tracker, social, bounce and fingerprinting protection",
+                () -> showInfo("AUREXIS Shield",
+                        "Always-on engine protections currently enabled:\\n\\n"
+                        + "• Strict anti-tracking lists\\n"
+                        + "• Third-party tracker-cookie blocking\\n"
+                        + "• Tracking-cookie purging\\n"
+                        + "• Bounce-tracking protection\\n"
+                        + "• Fingerprinting protection\\n"
+                        + "• Global Privacy Control signal\\n\\n"
+                        + "A separate advertising filter engine is the next stage; this is not yet full cosmetic or network ad blocking."));
+        addSettingsRow(body, "Private mode", "Isolated private sessions",
+                "Private tabs are excluded from saved history and tab restore",
+                () -> showInfo("AUREXIS Private",
+                        "Private tabs use GeckoView private browsing sessions. Their URLs are not written to normal browsing history or restored tabs. Close all private tabs when finished."));
+        addSettingsRow(body, "Cookies", "Tracker cookies restricted", "Non-tracker site data remains available",
+                () -> showInfo("Cookie protection", "Third-party tracker cookies are restricted. Private sessions use GeckoView's private storage mode."));
+        addSettingsRow(body, "Global Privacy Control", "Enabled", "Send websites a privacy preference signal",
+                () -> showInfo("Global Privacy Control", "AUREXIS sends the Global Privacy Control signal where supported. Websites are not guaranteed to honour it."));
         addSettingsRow(body, "Site settings", "Android app permissions", "Review browser permissions",
                 () -> openAndroidSettings(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
         addSettingsSection(body, "APPEARANCE");
@@ -942,6 +965,10 @@ public class MainActivity extends Activity {
 
     private void addBookmark() {
         if (current() == null) return;
+        if (current().isPrivate) {
+            Toast.makeText(this, "Bookmarks are disabled in private mode", Toast.LENGTH_SHORT).show();
+            return;
+        }
         JSONArray data = new JSONArray();
         try {
             String raw = prefs().getString("bookmarks", "[]");
