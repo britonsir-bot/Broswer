@@ -151,9 +151,10 @@ public class MainActivity extends Activity {
         header.setPadding(dp(18), dp(10), dp(16), dp(8));
         header.setBackgroundColor(bg);
 
-        TextView mark = label("A", 22, accent);
+        TextView mark = label("A", 21, 0xFFFFFFFF);
         mark.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        header.addView(mark, new LinearLayout.LayoutParams(dp(34), dp(38)));
+        mark.setBackground(shape(accent, 12, 0));
+        header.addView(mark, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         LinearLayout identity = new LinearLayout(this);
         identity.setOrientation(LinearLayout.VERTICAL);
@@ -183,8 +184,9 @@ public class MainActivity extends Activity {
         address.setTextColor(textColor);
         address.setHintTextColor(muted);
         address.setHint("Search or enter website");
-        address.setPadding(dp(14), 0, dp(12), 0);
-        address.setBackground(shape(surface, 15, outline));
+        address.setPadding(dp(16), 0, dp(12), 0);
+        address.setBackground(shape(surface, 18, outline));
+        address.setElevation(dp(1));
         address.setSelectAllOnFocus(true);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
@@ -203,10 +205,13 @@ public class MainActivity extends Activity {
         addressRow.addView(add, addParams);
         root.addView(addressRow);
 
+        HorizontalScrollView tabsScroll = new HorizontalScrollView(this);
+        tabsScroll.setHorizontalScrollBarEnabled(false);
         tabStrip = new LinearLayout(this);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
-        tabStrip.setPadding(dp(12), 0, dp(12), dp(8));
-        root.addView(tabStrip);
+        tabStrip.setPadding(dp(14), 0, dp(14), dp(10));
+        tabsScroll.addView(tabStrip, new HorizontalScrollView.LayoutParams(-2, -2));
+        root.addView(tabsScroll, new LinearLayout.LayoutParams(-1, dp(46)));
 
         content = new FrameLayout(this);
         content.setBackgroundColor(surface);
@@ -219,16 +224,19 @@ public class MainActivity extends Activity {
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(Gravity.CENTER);
-        bottom.setPadding(dp(12), dp(7), dp(12), dp(8));
-        bottom.setBackgroundColor(surface);
+        bottom.setPadding(dp(10), dp(8), dp(10), dp(8));
+        bottom.setBackground(shape(surface, 20, outline));
+        bottom.setElevation(dp(4));
+        LinearLayout.LayoutParams bottomParams = new LinearLayout.LayoutParams(-1, dp(58));
+        bottomParams.setMargins(dp(12), dp(7), dp(12), dp(3));
         bottom.addView(bottomAction("‹", "Back", this::goBack));
         bottom.addView(bottomAction("›", "Forward", this::goForward));
         bottom.addView(bottomAction("⌂", "Home", () -> navigateTo(HOME)));
         bottom.addView(bottomAction("↻", "Reload", this::reload));
         bottom.addView(bottomAction("⋯", "Menu", this::showMenu));
-        root.addView(bottom);
+        root.addView(bottom, bottomParams);
 
-        pageStatus = label("Ready · GeckoView", 10, muted);
+        pageStatus = label("Ready", 10, muted);
         pageStatus.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         pageStatus.setPadding(dp(16), dp(4), dp(16), dp(6));
         pageStatus.setBackgroundColor(surface);
@@ -365,8 +373,8 @@ public class MainActivity extends Activity {
                     11, i == active ? textColor : muted);
             chip.setSingleLine(true);
             chip.setEllipsize(TextUtils.TruncateAt.END);
-            chip.setPadding(dp(12), dp(8), dp(12), dp(8));
-            chip.setBackground(shape(i == active ? surface2 : bg, 12, i == active ? accent : outline));
+            chip.setPadding(dp(13), dp(8), dp(13), dp(8));
+            chip.setBackground(shape(i == active ? surface2 : surface, 18, i == active ? accent : outline));
             chip.setOnClickListener(v -> {
                 if (index == active) closeTab(index);
                 else selectTab(index);
