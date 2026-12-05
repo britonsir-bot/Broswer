@@ -669,7 +669,7 @@ public class MainActivity extends Activity {
                 new String[]{"Downloaded files", "Manage add-ons"},
                 new Runnable[]{this::showDownloads, this::showExtensionsInfo});
         addMenuTileRow(dialog, grid, new String[]{"▣", "⚒"}, new String[]{"Passwords", "Browser tools"},
-                new String[]{"Encrypted local vault", "Share, copy and cleanup"},
+                new String[]{"Encrypted device vault", "Share, copy and cleanup"},
                 new Runnable[]{this::unlockPasswordVault, this::showBrowserTools});
         addMenuTileRow(dialog, grid, new String[]{"◐", "⚙"}, new String[]{"Appearance", "Browser settings"},
                 new String[]{"Theme and layout", "Privacy and preferences"},
