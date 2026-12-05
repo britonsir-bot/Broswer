@@ -152,17 +152,7 @@ public class MainActivity extends Activity {
                                 new WebExtension.PermissionPromptResponse(false, false, false))).show());
                 return result;
             }
-            @Override public GeckoResult<GeckoResult.AllowOrDeny> onOptionalPrompt(
-                    WebExtension extension, String[] permissions, String[] origins, String[] dataPermissions) {
-                GeckoResult<GeckoResult.AllowOrDeny> result = new GeckoResult<>();
-                String details = joinPermissions(permissions, origins, dataPermissions);
-                runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("Extension requests permissions").setMessage(details)
-                        .setPositiveButton("Allow", (d, w) -> result.complete(GeckoResult.AllowOrDeny.ALLOW))
-                        .setNegativeButton("Deny", (d, w) -> result.complete(GeckoResult.AllowOrDeny.DENY))
-                        .setOnCancelListener(d -> result.complete(GeckoResult.AllowOrDeny.DENY)).show());
-                return result;
-            }
+
         });
         restoreTabs();
         buildUI();
@@ -1102,13 +1092,6 @@ public class MainActivity extends Activity {
         prefs().edit().putString(KEY_TABS, array.toString()).putInt(KEY_ACTIVE, savedActive).apply();
     }
 
-    private void showExtensionsInfo() {
-        new AlertDialog.Builder(this).setTitle("Extensions")
-                .setMessage("GeckoView supports compatible WebExtensions. Extension installation and management will be exposed here in a dedicated screen.")
-                .setPositiveButton("OK", null).show();
-    }
-
-
     private String joinPermissions(String[] permissions, String[] origins, String[] dataPermissions) {
         StringBuilder out = new StringBuilder();
         if (permissions != null) for (String item : permissions) out.append("• ").append(item).append("\n");
@@ -1212,7 +1195,7 @@ public class MainActivity extends Activity {
         }
         labels[entries.length()] = "+ Save a login";
         JSONArray snapshot = entries;
-        new AlertDialog.Builder(this).setTitle("Password Vault · " + entries.length)
+        new AlertDialog.Builder(this).setTitle("Password Vault · " + entries.length())
                 .setItems(labels, (d, which) -> {
                     if (which == snapshot.length()) showSaveLogin();
                     else showVaultEntry(snapshot, which);
