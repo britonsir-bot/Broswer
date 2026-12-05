@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     private final ArrayList<Tab> tabs = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
     private int active = 0;
+    private static final int REQUEST_VAULT_UNLOCK = 7401;
 
     private static final class Tab {
         GeckoSession session;
@@ -134,6 +135,35 @@ public class MainActivity extends Activity {
         runtime.getSettings().setFingerprintingProtection(true);
         runtime.getSettings().setFingerprintingProtectionPrivateBrowsing(true);
         extensions = runtime.getWebExtensionController();
+        extensions.setPromptDelegate(new WebExtensionController.PromptDelegate() {
+            @Override public GeckoResult<WebExtension.PermissionPromptResponse> onInstallPromptRequest(
+                    WebExtension extension, String[] permissions, String[] origins, String[] dataPermissions) {
+                GeckoResult<WebExtension.PermissionPromptResponse> result = new GeckoResult<>();
+                String details = "Extension: " + extension.metaData.name + "\nVersion: " + extension.metaData.version
+                        + "\n\nPermissions:\n" + joinPermissions(permissions, origins, dataPermissions)
+                        + "\n\nOnly install extensions you trust.";
+                runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Review extension permissions").setMessage(details)
+                        .setPositiveButton("Install", (d, w) -> result.complete(
+                                new WebExtension.PermissionPromptResponse(true, false, false)))
+                        .setNegativeButton("Cancel", (d, w) -> result.complete(
+                                new WebExtension.PermissionPromptResponse(false, false, false)))
+                        .setOnCancelListener(d -> result.complete(
+                                new WebExtension.PermissionPromptResponse(false, false, false))).show());
+                return result;
+            }
+            @Override public GeckoResult<GeckoResult.AllowOrDeny> onOptionalPrompt(
+                    WebExtension extension, String[] permissions, String[] origins, String[] dataPermissions) {
+                GeckoResult<GeckoResult.AllowOrDeny> result = new GeckoResult<>();
+                String details = joinPermissions(permissions, origins, dataPermissions);
+                runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Extension requests permissions").setMessage(details)
+                        .setPositiveButton("Allow", (d, w) -> result.complete(GeckoResult.AllowOrDeny.ALLOW))
+                        .setNegativeButton("Deny", (d, w) -> result.complete(GeckoResult.AllowOrDeny.DENY))
+                        .setOnCancelListener(d -> result.complete(GeckoResult.AllowOrDeny.DENY)).show());
+                return result;
+            }
+        });
         restoreTabs();
         buildUI();
         if (tabs.isEmpty()) addTab(HOME);
@@ -638,6 +668,9 @@ public class MainActivity extends Activity {
         addMenuTileRow(dialog, grid, new String[]{"↓", "⌘"}, new String[]{"Downloads", "Extensions"},
                 new String[]{"Downloaded files", "Manage add-ons"},
                 new Runnable[]{this::showDownloads, this::showExtensionsInfo});
+        addMenuTileRow(dialog, grid, new String[]{"▣", "⚒"}, new String[]{"Passwords", "Browser tools"},
+                new String[]{"Encrypted local vault", "Share, copy and cleanup"},
+                new Runnable[]{this::unlockPasswordVault, this::showBrowserTools});
         addMenuTileRow(dialog, grid, new String[]{"◐", "⚙"}, new String[]{"Appearance", "Browser settings"},
                 new String[]{"Theme and layout", "Privacy and preferences"},
                 new Runnable[]{this::chooseTheme, this::showSettings});
@@ -1073,6 +1106,194 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Extensions")
                 .setMessage("GeckoView supports compatible WebExtensions. Extension installation and management will be exposed here in a dedicated screen.")
                 .setPositiveButton("OK", null).show();
+    }
+
+
+    private String joinPermissions(String[] permissions, String[] origins, String[] dataPermissions) {
+        StringBuilder out = new StringBuilder();
+        if (permissions != null) for (String item : permissions) out.append("• ").append(item).append("\n");
+        if (origins != null) for (String item : origins) out.append("• Site access: ").append(item).append("\n");
+        if (dataPermissions != null) for (String item : dataPermissions) out.append("• Data: ").append(item).append("\n");
+        return out.length() == 0 ? "No additional permissions listed" : out.toString();
+    }
+
+    private void showExtensionsInfo() {
+        extensions.list().accept(installed -> runOnUiThread(() -> showExtensionsList(installed)));
+    }
+
+    private void showExtensionsList(List<WebExtension> installed) {
+        ArrayList<WebExtension> items = new ArrayList<>(installed);
+        String[] labels = new String[items.size() + 1];
+        for (int i = 0; i < items.size(); i++) {
+            WebExtension.MetaData m = items.get(i).metaData;
+            labels[i] = (m.name == null ? items.get(i).id : m.name) + (m.enabled ? " · Enabled" : " · Disabled");
+        }
+        labels[items.size()] = "+ Install signed Gecko-compatible XPI";
+        new AlertDialog.Builder(this).setTitle("Extensions · " + items.size() + " installed")
+                .setItems(labels, (d, which) -> {
+                    if (which == items.size()) promptInstallExtension();
+                    else manageExtension(items.get(which));
+                }).setNeutralButton("Install", (d, w) -> promptInstallExtension())
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void manageExtension(WebExtension extension) {
+        WebExtension.MetaData meta = extension.metaData;
+        String name = meta.name == null ? extension.id : meta.name;
+        String[] actions = meta.enabled ? new String[]{"Disable", "Uninstall", "Open options"}
+                : new String[]{"Enable", "Uninstall", "Open options"};
+        new AlertDialog.Builder(this).setTitle(name).setItems(actions, (d, which) -> {
+            if (which == 0) {
+                (meta.enabled ? extensions.disable(extension, WebExtensionController.EnableSource.USER)
+                        : extensions.enable(extension, WebExtensionController.EnableSource.USER))
+                        .accept(updated -> runOnUiThread(this::showExtensionsInfo));
+            } else if (which == 1) {
+                new AlertDialog.Builder(this).setTitle("Remove " + name + "?")
+                        .setMessage("The extension and its stored data will be removed.")
+                        .setPositiveButton("Remove", (x, y) -> extensions.uninstall(extension)
+                                .accept(ignored -> runOnUiThread(this::showExtensionsInfo)))
+                        .setNegativeButton("Cancel", null).show();
+            } else if (meta.optionsPageUrl != null && !meta.optionsPageUrl.isEmpty()) navigateTo(meta.optionsPageUrl);
+            else showInfo(name, "This extension does not expose an options page.");
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void promptInstallExtension() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("https://.../signed-extension.xpi");
+        new AlertDialog.Builder(this).setTitle("Install WebExtension")
+                .setMessage("Only Mozilla-signed Gecko-compatible WebExtensions are supported. Chrome-only extensions and unsigned XPI files will not install.")
+                .setView(input).setPositiveButton("Review and install", (d, w) -> {
+                    String uri = input.getText().toString().trim();
+                    if (!uri.startsWith("https://") || !uri.toLowerCase().endsWith(".xpi")) {
+                        showInfo("Invalid extension URL", "Enter an HTTPS URL ending in .xpi."); return;
+                    }
+                    extensions.install(uri, WebExtensionController.INSTALLATION_METHOD_MANAGER)
+                            .accept(extension -> runOnUiThread(() -> {
+                                Toast.makeText(this, "Extension installed", Toast.LENGTH_LONG).show();
+                                showExtensionsInfo();
+                            })).exceptionally(error -> {
+                                runOnUiThread(() -> showInfo("Installation failed",
+                                        error.getMessage() == null ? "GeckoView rejected this extension." : error.getMessage()));
+                                return null;
+                            });
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void unlockPasswordVault() {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (keyguard == null || !keyguard.isDeviceSecure()) {
+            showInfo("Secure device lock required", "Set a PIN, password or pattern in Android Settings before using the password vault.");
+            return;
+        }
+        android.content.Intent confirm = keyguard.createConfirmDeviceCredentialIntent(
+                "Unlock AUREXIS Password Vault", "Confirm your device lock to access saved passwords");
+        if (confirm == null) { showInfo("Vault unavailable", "Android could not start device authentication."); return; }
+        startActivityForResult(confirm, REQUEST_VAULT_UNLOCK);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_VAULT_UNLOCK && resultCode == RESULT_OK) showPasswordVault();
+    }
+
+    private JSONArray readVault() throws Exception { return new JSONArray(PasswordVault.load(this)); }
+    private void writeVault(JSONArray entries) throws Exception { PasswordVault.save(this, entries.toString()); }
+
+    private void showPasswordVault() {
+        JSONArray entries;
+        try { entries = readVault(); }
+        catch (Exception e) { showInfo("Vault error", "Could not decrypt the password vault. Existing data was not changed."); return; }
+        String[] labels = new String[entries.length() + 1];
+        for (int i = 0; i < entries.length(); i++) {
+            org.json.JSONObject item = entries.optJSONObject(i);
+            labels[i] = item.optString("site", "Website") + " · " + item.optString("username", "");
+        }
+        labels[entries.length()] = "+ Save a login";
+        JSONArray snapshot = entries;
+        new AlertDialog.Builder(this).setTitle("Password Vault · " + entries.length)
+                .setItems(labels, (d, which) -> {
+                    if (which == snapshot.length()) showSaveLogin();
+                    else showVaultEntry(snapshot, which);
+                }).setNeutralButton("Generate password", (d, w) -> showGeneratedPassword())
+                .setNegativeButton("Lock", null).show();
+    }
+
+    private void showSaveLogin() {
+        LinearLayout form = new LinearLayout(this);
+        form.setPadding(dp(18), dp(8), dp(18), 0);
+        form.setOrientation(LinearLayout.VERTICAL);
+        EditText site = new EditText(this); site.setSingleLine(true); site.setHint("Website");
+        EditText username = new EditText(this); username.setSingleLine(true); username.setHint("Username or email");
+        EditText password = new EditText(this); password.setSingleLine(true); password.setHint("Password"); password.setInputType(129);
+        form.addView(site); form.addView(username); form.addView(password);
+        new AlertDialog.Builder(this).setTitle("Save login").setView(form)
+                .setPositiveButton("Encrypt and save", (d, w) -> {
+                    String s = site.getText().toString().trim(), u = username.getText().toString(), p = password.getText().toString();
+                    if (s.isEmpty() || u.isEmpty() || p.isEmpty()) { showInfo("Missing details", "Website, username and password are required."); return; }
+                    try {
+                        JSONArray all = readVault();
+                        org.json.JSONObject item = new org.json.JSONObject();
+                        item.put("site", s); item.put("username", u); item.put("password", p);
+                        all.put(item); writeVault(all);
+                        Toast.makeText(this, "Login encrypted and saved", Toast.LENGTH_SHORT).show();
+                        showPasswordVault();
+                    } catch (Exception e) { showInfo("Save failed", "The encrypted vault could not be updated."); }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void showVaultEntry(JSONArray entries, int index) {
+        org.json.JSONObject item = entries.optJSONObject(index);
+        if (item == null) return;
+        new AlertDialog.Builder(this).setTitle(item.optString("site", "Saved login"))
+                .setMessage(item.optString("username", "") + "\nPassword: ••••••••")
+                .setItems(new String[]{"Copy username", "Copy password", "Delete login"}, (d, which) -> {
+                    if (which < 2) {
+                        String value = item.optString(which == 0 ? "username" : "password");
+                        android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AUREXIS credential", value));
+                        Toast.makeText(this, which == 0 ? "Username copied" : "Password copied", Toast.LENGTH_SHORT).show();
+                    } else {
+                        entries.remove(index);
+                        try { writeVault(entries); showPasswordVault(); }
+                        catch (Exception e) { showInfo("Delete failed", "Could not update encrypted vault."); }
+                    }
+                }).setNegativeButton("Back", (d, w) -> showPasswordVault()).show();
+    }
+
+    private void showGeneratedPassword() {
+        String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*-_";
+        java.security.SecureRandom random = new java.security.SecureRandom();
+        StringBuilder value = new StringBuilder();
+        for (int i = 0; i < 20; i++) value.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        EditText output = new EditText(this); output.setText(value.toString()); output.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(this).setTitle("Generated password").setView(output)
+                .setPositiveButton("Copy", (d, w) -> {
+                    android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Generated password", output.getText()));
+                    Toast.makeText(this, "Password copied", Toast.LENGTH_SHORT).show();
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void showBrowserTools() {
+        String page = current() == null ? "" : current().uri;
+        new AlertDialog.Builder(this).setTitle("Browser tools")
+                .setItems(new String[]{"Share current page", "Copy page address", "Clear browsing history", "Generate secure password", "Open browser settings"}, (d, which) -> {
+                    if (which == 0 && !page.isEmpty()) {
+                        android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                        share.setType("text/plain"); share.putExtra(android.content.Intent.EXTRA_TEXT, page);
+                        startActivity(android.content.Intent.createChooser(share, "Share page"));
+                    } else if (which == 1 && !page.isEmpty()) {
+                        android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Page address", page));
+                        Toast.makeText(this, "Address copied", Toast.LENGTH_SHORT).show();
+                    } else if (which == 2) {
+                        history.clear(); prefs().edit().remove("history").apply();
+                        Toast.makeText(this, "Browsing history cleared", Toast.LENGTH_SHORT).show();
+                    } else if (which == 3) showGeneratedPassword();
+                    else if (which == 4) showSettings();
+                }).setNegativeButton("Close", null).show();
     }
 
     @Override protected void onPause() {
